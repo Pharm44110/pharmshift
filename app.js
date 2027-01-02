@@ -261,7 +261,7 @@ const App = (() => {
     const dot = s => `<i class="dot ${dotClass(s.code)}${s.uid === S.me.id ? ' me' : ''}"></i>`;
     body.innerHTML = `<div class="card"><div class="cal">${DOW.map(d => `<b>${d}</b>`).join('')}${'<div></div>'.repeat(dow(ui.month + '-01'))}${Scheduler.dates(ui.month + '-01', lastDay(ui.month)).map(d =>
       `<button data-day="${d}" class="${isOff(d) ? 'off' : ''} ${d === S.today ? 'now' : ''}"><small>${+d.slice(8)}</small><span>${inMonth.filter(s => s.date === d).sort(byTime).map(dot).join('')}</span></button>`).join('')}</div>
-      <div class="row legend">${[...new Set(codes.map(dotClass))].map(k => `<span><i class="dot ${k}"></i> ${esc(codes.filter(c => dotClass(c) === k).join(', '))}</span>`).join('')}<span><i class="dot me"></i> วงแดง = เวรของฉัน</span></div></div>
+      <div class="row legend">${[...new Set(codes.map(dotClass))].map(k => `<span><i class="dot ${k}"></i> <b class="sc">${esc(codes.filter(c => dotClass(c) === k).join(', '))}</b></span>`).join('')}<span><i class="dot me"></i> วงแดง = เวรของฉัน</span></div></div>
       <p class="muted">แตะวันที่เพื่อดูว่ามีเวรอะไร ใครบ้าง</p>`;
     $$('[data-day]', body).forEach(b => b.onclick = () => {
       const list = inMonth.filter(s => s.date === b.dataset.day).sort(byTime);
@@ -352,7 +352,7 @@ const App = (() => {
   }
   function tradeCard(t) {
     const incoming = t.toUid === S.me.id, s1 = S.shifts.find(s => s.id === t.shiftId), s2 = S.shifts.find(s => s.id === t.shiftId2);
-    const desc = s => s ? `${s.code} ${DOW[dow(s.date)]} ${thShort(s.date)}` : '(เวรถูกลบแล้ว)';
+    const desc = s => s ? `<b class="sc">${s.code}</b> ${DOW[dow(s.date)]} ${thShort(s.date)}` : '(เวรถูกลบแล้ว)';
     const what = t.kind === 'swap' ? `เวร ${desc(s1)} ของ ${esc(user(t.fromUid).name)} ⇄ เวร ${desc(s2)} ของ ${esc(user(t.toUid).name)}`
       : `เวร ${desc(s1)} : ${esc(user(t.kind === 'buy' ? t.toUid : t.fromUid).name)} → ${esc(user(t.kind === 'buy' ? t.fromUid : t.toUid).name)}`;
     return `<div class="card"><div class="row between"><b>${KIND[t.kind]} • จาก ${esc(user(t.fromUid).name)}</b><span class="badge ${t.status === 'accepted' ? 'approved' : t.status === 'pending' ? 'pending' : ''}">${ST[t.status]}</span></div>
@@ -513,7 +513,7 @@ const App = (() => {
         if (place(s, uid, date)) { ui.draft.push(s); closeModal(); dirty(); }
       };
       if (type === 'rider') return add(choices[0]);
-      const box = modal(`<h3>เพิ่มเวร ${thDate(date)}</h3><p>${esc(u.name)}</p><div class="row">${choices.map((c, i) => `<button class="b p" data-i="${i}">${esc(c.code)}</button>`).join('')}</div>`);
+      const box = modal(`<h3>เพิ่มเวร ${thDate(date)}</h3><p>${esc(u.name)}</p><div class="row">${choices.map((c, i) => `<button class="b p" data-i="${i}"><b class="sc">${esc(c.code)}</b></button>`).join('')}</div>`);
       $$('[data-i]', box).forEach(b => b.onclick = () => add(choices[+b.dataset.i]));
     });
     dragDrop(el, (id, uid, date) => { const s = find(id); if (s && (s.uid !== uid || s.date !== date) && place(s, uid, date)) dirty(); });
@@ -564,7 +564,7 @@ const App = (() => {
     const codes = [...new Set(S.config.slots.filter(x => x.group !== 'any').map(x => x.code))].concat('ร');
     const list = S.users.filter(u => u.active).sort((a, b) => ['pharm', 'tech', 'staff'].indexOf(a.group) - ['pharm', 'tech', 'staff'].indexOf(b.group) || a.order - b.order);
     const box = modal(`<h3>ลำดับและเงื่อนไขผู้ขึ้นเวร</h3><p class="muted">ติ๊ก "ขึ้นเวร" และเลือกเวรที่รับได้ (ไม่เลือกเลย = ได้ทุกเวรของกลุ่ม)<br>สัดส่วน "อัตโนมัติ": คนที่รับได้ไม่ครบทุกเวรจะได้ตามคิวของเวรที่รับได้ ไม่เกลี่ยให้เท่าคนอื่น</p><div class="list">${list.map(u => `<div class="item" data-u="${u.id}"><span><button class="b" data-mv="-1">▲</button> <button class="b" data-mv="1">▼</button> ${esc(u.name)} <small class="muted">${GROUPS[u.group]}</small></span>
-      <span class="row"><label><input type="checkbox" data-can ${u.canShift ? 'checked' : ''}> ขึ้นเวร</label>${codes.filter(c => c === 'ร' || S.config.slots.some(x => x.code === c && x.group === u.group)).map(c => `<label><input type="checkbox" data-code="${c}" ${u.allow && u.allow.split(',').includes(c) ? 'checked' : ''}>${c}</label>`).join('')}<label>สัดส่วน <select data-quota>${[['', 'อัตโนมัติ'], ['100', '100%'], ['75', '75%'], ['50', '50%'], ['25', '25%']].map(([v, t]) => `<option value="${v}" ${String(u.quota || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></span></div>`).join('')}</div>`);
+      <span class="row"><label><input type="checkbox" data-can ${u.canShift ? 'checked' : ''}> ขึ้นเวร</label>${codes.filter(c => c === 'ร' || S.config.slots.some(x => x.code === c && x.group === u.group)).map(c => `<label><input type="checkbox" data-code="${c}" ${u.allow && u.allow.split(',').includes(c) ? 'checked' : ''}><b class="sc">${c}</b></label>`).join('')}<label>สัดส่วน <select data-quota>${[['', 'อัตโนมัติ'], ['100', '100%'], ['75', '75%'], ['50', '50%'], ['25', '25%']].map(([v, t]) => `<option value="${v}" ${String(u.quota || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></span></div>`).join('')}</div>`);
     $$('[data-u]', box).forEach(row => {
       const u = user(row.dataset.u);
       $$('input,select', row).forEach(i => i.onchange = async () => {
@@ -600,6 +600,40 @@ const App = (() => {
     $('#senior', el).onclick = seniorityDialog;
   }
 
+  /** กดค้างที่รายการแล้วลากสลับลำดับ (ภายในกลุ่มเดียวกัน) ปัดผ่านเฉย ๆ ยังเลื่อนหน้าได้ */
+  let dragging = false;
+  document.addEventListener('touchmove', e => { if (dragging) e.preventDefault(); }, { passive: false });
+  function sortable(root, scroller, onDrop) {
+    $$('.drag', root).forEach(row => {
+      row.oncontextmenu = e => e.preventDefault();
+      row.onpointerdown = e => {
+        if (e.button || e.target.closest('button') || dragging) return;
+        const list = row.parentElement, x0 = e.clientX, y0 = e.clientY, before = $$('.drag', list).map(x => x.dataset.id).join();
+        const start = () => { dragging = true; row.classList.add('moving'); if (navigator.vibrate) navigator.vibrate(30); };
+        const timer = setTimeout(start, e.pointerType === 'mouse' ? 150 : 350);
+        const mid = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+        const move = ev => {
+          if (!dragging) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) { if (e.pointerType === 'mouse') { clearTimeout(timer); start(); } else end(); } return; }
+          const box = scroller ? scroller.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+          const step = ev.clientY < box.top + 60 ? -12 : ev.clientY > box.bottom - 60 ? 12 : 0;
+          if (step) scroller ? scroller.scrollTop += step : window.scrollBy(0, step);
+          while (row.previousElementSibling && ev.clientY < mid(row.previousElementSibling)) list.insertBefore(row.previousElementSibling, row.nextElementSibling);
+          while (row.nextElementSibling && ev.clientY > mid(row.nextElementSibling)) list.insertBefore(row.nextElementSibling, row);
+          $$('.no', list).forEach((n, i) => n.textContent = i + 1 + '.');
+        };
+        const end = () => {
+          clearTimeout(timer);
+          window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', end); window.removeEventListener('pointercancel', end);
+          if (!dragging) return;
+          dragging = false; row.classList.remove('moving');
+          const ids = $$('.drag', list).map(x => x.dataset.id);
+          if (ids.join() !== before) onDrop(list.dataset.g, ids);
+        };
+        window.addEventListener('pointermove', move); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+      };
+    });
+  }
+
   /** ลำดับอายุงาน ใช้เรียงชื่อในใบเบิกเงิน OT (F14) แยกกลุ่มข้าราชการ/ลูกจ้าง */
   function seniorityList() {
     const saved = S.config.seniority || [], pos = u => { const i = saved.indexOf(u.id); return i < 0 ? 1e6 + (Number(u.order) || 0) : i; };
@@ -611,28 +645,7 @@ const App = (() => {
     const m = modal('<h3>ลำดับตามอายุงาน</h3><p class="muted">กดค้างที่ชื่อแล้วลากสลับลำดับ บนสุด = อายุงานมากที่สุด (ใช้ในใบเบิกเงิน OT เท่านั้น)</p><div id="sl"></div><button class="b p big" id="ss">บันทึกลำดับ</button>');
     const draw = () => {
       $('#sl', m).innerHTML = [['gov', 'ข้าราชการ'], ['emp', 'ลูกจ้าง']].map(([g, t]) => `<h4>${t}</h4><div class="list" data-g="${g}">${groups[g].map((u, i) => `<div class="item drag" data-id="${esc(u.id)}"><span><b class="no">${i + 1}.</b> ${esc(u.name)}</span><span class="grip">≡</span></div>`).join('')}</div>`).join('');
-      $$('.drag', m).forEach(row => row.onpointerdown = e => {
-        if (e.button) return;
-        e.preventDefault();
-        const list = row.parentElement, g = list.dataset.g, scroller = m;
-        row.classList.add('moving');
-        // ย้ายแถวอื่นรอบแถวที่จับอยู่ เพื่อให้การลากบนจอสัมผัสไม่หลุด
-        const move = ev => {
-          const box = scroller.getBoundingClientRect();
-          if (ev.clientY < box.top + 50) scroller.scrollTop -= 12; else if (ev.clientY > box.bottom - 50) scroller.scrollTop += 12;
-          const mid = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
-          while (row.previousElementSibling && ev.clientY < mid(row.previousElementSibling)) list.insertBefore(row.previousElementSibling, row.nextElementSibling);
-          while (row.nextElementSibling && ev.clientY > mid(row.nextElementSibling)) list.insertBefore(row.nextElementSibling, row);
-          $$('.no', list).forEach((n, i) => n.textContent = i + 1 + '.');
-        };
-        const up = () => {
-          window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
-          row.classList.remove('moving');
-          const ids = $$('.drag', list).map(x => x.dataset.id);
-          groups[g].sort((a, b) => ids.indexOf(String(a.id)) - ids.indexOf(String(b.id)));
-        };
-        window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
-      });
+      sortable($('#sl', m), m, (g, ids) => groups[g].sort((a, b) => ids.indexOf(String(a.id)) - ids.indexOf(String(b.id))));
     };
     draw();
     $('#ss', m).onclick = () => act('saveConfig', { key: 'seniority', value: groups.gov.concat(groups.emp).map(u => u.id) }, 'บันทึกลำดับแล้ว');
@@ -691,7 +704,16 @@ const App = (() => {
     ({
       users() {
         const list = S.users.slice().sort((a, b) => a.order - b.order);
-        body.innerHTML = `<div class="row" style="margin-bottom:8px"><button class="b p" id="new">+ เพิ่มผู้ใช้</button></div><div class="list">${list.map(u => `<div class="item"><span><b>${esc(u.name)}</b><br><small class="muted">${esc(u.username)} • ${ROLES[u.role]} • ${GROUPS[u.group]} • ${OTG[u.otGroup]}${u.active ? '' : ' • ปิดใช้งาน'}${u.hasPassword ? '' : ' • ยังไม่ตั้งรหัส'}${u.line ? ' • LINE ✓' : ''}</small></span><button class="b" data-e="${u.id}">แก้ไข</button></div>`).join('')}</div>`;
+        const row = (u, i) => `<div class="item drag" data-id="${esc(u.id)}"><span class="info"><b><span class="no">${i + 1}.</span> ${esc(u.name)}</b><br><small class="muted">${esc(u.username)} • ${ROLES[u.role]} • ${OTG[u.otGroup]}${u.active ? '' : ' • ปิดใช้งาน'}${u.hasPassword ? '' : ' • ยังไม่ตั้งรหัส'}${u.line ? ' • LINE ✓' : ''}</small></span><button class="b" data-e="${u.id}">แก้ไข</button></div>`;
+        body.innerHTML = `<div class="row" style="margin-bottom:8px"><button class="b p" id="new">+ เพิ่มผู้ใช้</button></div><p class="muted">กดค้างที่ชื่อแล้วลากเพื่อสลับลำดับในตารางเวร ระบบบันทึกให้ทันที</p><div id="ul-sort">${Object.keys(GROUPS).map(g => `<h4>${GROUPS[g]}</h4><div class="list" data-g="${g}">${list.filter(u => u.group === g).map(row).join('')}</div>`).join('')}</div>`;
+        sortable($('#ul-sort', body), null, async () => {
+          const ids = $$('#ul-sort .drag', body).map(x => x.dataset.id);
+          try {
+            await api('saveOrder', { ids });
+            ids.forEach((id, i) => { const u = S.users.find(x => String(x.id) === id); if (u) u.order = i + 1; });
+            toast('บันทึกลำดับแล้ว');
+          } catch (e) { toast(e.message, true); await load(); }
+        });
         const edit = u => {
           const f = (label, html) => `<label class="f">${label}${html}</label>`;
           const box = modal(`<h3>${u.id ? 'แก้ไข' : 'เพิ่ม'}ผู้ใช้</h3>${f('ชื่อผู้ใช้', inp('username', u.username))}${f('ชื่อ-สกุล', inp('name', u.name))}${f('ตำแหน่ง', inp('position', u.position))}
