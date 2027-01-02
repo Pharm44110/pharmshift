@@ -5,7 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>PharmShift</title>
 <link rel="icon" href="img/icon.png">
-<link rel="stylesheet" href="style.css">
+<link rel="apple-touch-icon" href="img/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1f2a37">
+<meta name="apple-mobile-web-app-title" content="PharmShift">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <header class="top">
@@ -15,14 +19,15 @@
 </header>
 <nav id="nav"></nav>
 <main id="main"><div class="center"><img src="img/lemon11.png" width="140" alt=""><p>กำลังโหลด...</p></div></main>
+<footer class="credit">พัฒนาโดย ภญ.อรุณี ศิวบวรวัฒนา โรงพยาบาลพยัคฆภูมิพิสัย</footer>
 <div id="modal" hidden></div>
 <div id="toast" hidden></div>
 <div id="busy" hidden><img src="img/lemon11.png" alt=""></div>
 <div id="print"></div>
 <script src="config.js"></script>
-<script src="scheduler.js"></script>
-<script src="app.js"></script>
-<script src="print.js"></script>
+<script src="scheduler.js?v=2"></script>
+<script src="app.js?v=2"></script>
+<script src="print.js?v=2"></script>
 <script>App.start();</script>
 </body>
 </html>

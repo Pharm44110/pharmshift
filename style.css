@@ -1,12 +1,20 @@
+@font-face{font-family:'Prompt';src:url(fonts/prompt-thai-400.woff2);font-weight:400;font-display:swap;unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:'Prompt';src:url(fonts/prompt-latin-400.woff2);font-weight:400;font-display:swap;unicode-range:U+0000-00FF,U+2013-2026}
+@font-face{font-family:'Prompt';src:url(fonts/prompt-thai-500.woff2);font-weight:500;font-display:swap;unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:'Prompt';src:url(fonts/prompt-latin-500.woff2);font-weight:500;font-display:swap;unicode-range:U+0000-00FF,U+2013-2026}
+@font-face{font-family:'Prompt';src:url(fonts/prompt-thai-600.woff2);font-weight:600;font-display:swap;unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:'Prompt';src:url(fonts/prompt-latin-600.woff2);font-weight:600;font-display:swap;unicode-range:U+0000-00FF,U+2013-2026}
+@font-face{font-family:'Prompt';src:url(fonts/prompt-thai-700.woff2);font-weight:700;font-display:swap;unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:'Prompt';src:url(fonts/prompt-latin-700.woff2);font-weight:700;font-display:swap;unicode-range:U+0000-00FF,U+2013-2026}
 @font-face{font-family:'THSarabun';src:url(fonts/sarabun.woff);font-weight:400}
 @font-face{font-family:'THSarabun';src:url(fonts/sarabun-bold.ttf);font-weight:700}
 :root{--navy:#1f2a37;--lime:#a3e635;--lime-d:#4d7c0f;--lime-l:#ecfccb;--bg:#f6f8f1;--line:#e2e8d8;--muted:#64748b}
 *{box-sizing:border-box}
-body{margin:0;font:15px/1.5 'Noto Sans Thai',system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--navy)}
-.top{background:var(--navy);display:grid;grid-template-columns:auto 1fr;padding:10px 16px 6px;gap:0 12px}
-.brand img{height:46px;display:block}
+body{margin:0;font:14.5px/1.55 'Prompt','Noto Sans Thai',system-ui,sans-serif;background:var(--bg);color:var(--navy)}
+.top{background:var(--navy);display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;padding:10px 16px 6px;gap:0 12px}
+.brand{grid-row:1/3;align-self:center}.brand img{height:48px;display:block}
 .who{justify-self:end;color:#cbd5e1;font-size:13px;text-align:right}
-.org{grid-column:1/-1;text-align:right;color:var(--lime);font-size:13px;font-weight:600}
+.org{grid-column:2;text-align:right;color:var(--lime);font-size:13px;font-weight:600}
 nav{display:flex;gap:4px;overflow-x:auto;background:#fff;border-bottom:1px solid var(--line);padding:6px 10px;position:sticky;top:0;z-index:20}
 nav button{border:0;background:none;padding:8px 14px;border-radius:99px;white-space:nowrap;font:inherit;color:var(--muted);cursor:pointer}
 nav button.on{background:var(--navy);color:var(--lime);font-weight:700}
@@ -72,27 +80,77 @@ table.t{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 .login label{text-align:left}
 #print{display:none}
 @media print{
-  body{background:#fff}
-  .top,nav,main,#modal,#toast,#busy{display:none!important}
-  #print{display:block;font-family:'THSarabun';color:#000;font-size:16pt;line-height:1.15}
+  body{background:#fff;margin:0}
+  .top,nav,main,.credit,#modal,#toast,#busy{display:none!important}
+  #print{display:block;font-family:'THSarabun';color:#000;line-height:1.15}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
-.page{break-after:page}
+.page{break-after:page;padding:10mm 12mm}
 .page:last-child{break-after:auto}
-.ph{text-align:center;font-weight:700}
-table.f{border-collapse:collapse;width:99.6%;table-layout:fixed}
-.f th,.f td{border:.6pt solid #000;text-align:center;overflow:hidden;padding:0 1px;white-space:nowrap;line-height:1.35}
-.f td.l{text-align:left;padding-left:3px}
-.f .off{background:#bfbfbf}
-.f thead{display:table-header-group}
-.two{font-size:.68em;letter-spacing:-.3px}
-.compact{font-size:13pt}.compact .f td{line-height:1.2}.compact .signs{margin-top:2mm;line-height:1.05}.compact .sigline{height:8mm}.compact .sigline img{max-height:8mm}
+table.f{border-collapse:collapse;width:100%;table-layout:fixed}
+.f th,.f td{border:.5pt solid #000;text-align:center;overflow:hidden;padding:0 .5mm;white-space:nowrap;line-height:1.25}
+.f td.l{text-align:left;padding-left:1mm}
+.f .off{background:#a6a6a6}
 .f tr{break-inside:avoid}
-.f th.title{border:0;font-weight:700;padding-bottom:4px;white-space:normal}
-.signs{display:flex;justify-content:space-around;gap:8px;margin-top:6mm;break-inside:avoid;text-align:center}
+.title{text-align:center;font-weight:700;margin-bottom:1.5mm;line-height:1.35}
+/* ตารางเวร / ใบสรุปส่งการเงิน */
+.roster .title{font-size:12pt}
+.roster .f th,.roster .f td{line-height:1.22}
+.roster .f td.l{letter-spacing:-.15px}
+.roster .f th{font-size:10pt}
+.roster .f td.pos{font-size:8pt}
+.two{font-size:.66em;letter-spacing:-.4px}
+.roster .f thead tr:first-child th{line-height:1.45;padding-top:.4mm}
+.roster .f td{padding:0 .2mm}
+.signs{display:flex;justify-content:space-around;gap:3mm;margin-top:5mm;break-inside:avoid;text-align:center;font-size:11pt;line-height:1.2}
 .signs>div{flex:1}
-.sigline{height:13mm;display:flex;align-items:flex-end;justify-content:center}
-.sigline img{max-height:13mm;max-width:45mm}
-.f.person td,.f.person th{border:0;border-bottom:.6pt solid #000;padding:1px 4px}
-.f.person thead tr:last-child th{border-top:1.2pt solid #000;border-bottom:1.2pt solid #000}
-@media(max-width:700px){.top .brand img{height:38px}.org{font-size:11px}main{padding:10px 8px 80px}.t .nm{max-width:110px;font-size:12px}}
+.sigline{height:9mm;display:flex;align-items:flex-end;justify-content:center}
+.sigline img{max-height:9mm;max-width:45mm}
+/* ใบเบิกเงิน F14 */
+.pay{padding:9mm 8mm}
+.pay .title{font-size:11.5pt}
+.pay .f{font-size:11pt}
+.pay .f th{font-size:10pt;vertical-align:top}
+.pay .f tbody tr.p{height:11.8mm}
+.pay .f td.t{padding:0;font-size:7.5pt}
+.vt{writing-mode:vertical-rl;transform:rotate(180deg);display:inline-block;line-height:1;white-space:nowrap;text-align:left}
+.vt i{display:block;font-style:normal}
+.f tr.total td{border:0;font-size:11pt;padding-top:.5mm}
+.f tr.total td.box{border:.5pt solid #000}
+.cert{font-size:11pt;margin-left:6mm}
+.paysigns{display:flex;justify-content:center;gap:14mm;margin-top:8mm;font-size:11pt;break-inside:avoid;line-height:1.5}
+.paysigns .pname{padding-left:12mm}
+/* ใบสรุปรายบุคคล */
+.person{padding:20mm 12mm 12mm 20mm;font-size:11pt;height:295mm;position:relative;overflow:hidden}
+.person .title{font-size:12pt;margin:0 0 1mm}
+.person .law{text-align:center;font-size:11pt}
+.person .owner{text-align:center;font-weight:700;margin:4mm 0}
+.person .f tbody tr{height:6.1mm}
+.person .f th,.person .f td{border:0;border-bottom:.6pt solid #000;line-height:1.3}
+.person .f thead th{border-top:1.6pt solid #000;border-bottom:1.6pt solid #000;padding:1mm 0}
+.person .sum{display:grid;grid-template-columns:32mm 28mm 18mm 30mm 24mm 1fr;margin:2mm 0 0 10mm;row-gap:1.5mm;white-space:nowrap}
+.person .sum .money{grid-column:3/-1}
+.person .psign{margin:20mm 0 0 45%;text-align:center;line-height:1.45}
+.person .pageno{position:absolute;right:14mm;bottom:10mm;font-size:10pt}
+@media(max-width:700px){.org{font-size:11px}main{padding:10px 8px 80px}.t .nm{max-width:110px;font-size:12px}}
+
+h2,h3,b,.b.p{font-weight:600}
+.hello{line-height:1.35;font-size:16px;font-weight:500}.hello span{font-size:18px;font-weight:600}
+.credit{text-align:center;color:var(--muted);font-size:11px;padding:10px 12px 24px}
+main{padding-bottom:20px}
+.date{display:inline-block;position:relative;border:1px solid #cbd5b8;border-radius:10px;padding:6px 34px 6px 10px;background:#fff;cursor:pointer;min-width:132px;color:var(--navy)}
+.date::after{content:'📅';position:absolute;right:9px;top:6px}
+.date input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.cal button{font:inherit;border:1px solid var(--line);background:#fff;border-radius:10px;min-height:58px;padding:2px;cursor:pointer;display:flex;flex-direction:column;align-items:center;color:var(--navy)}
+.cal button.off{background:#eef0ea}.cal button.now{box-shadow:inset 0 0 0 2px var(--lime-d)}
+.cal button span{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;margin-top:3px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:99px;background:#38bdf8}
+.dot.c-d{background:#1f2a37}.dot.c-ch{background:#65a30d}.dot.c-n{background:#eab308}.dot.c-b{background:#ec4899}.dot.c-r{background:#8b5cf6}
+.dot.b1{background:#f97316}.dot.b2{background:#14b8a6}
+.dot.me{outline:2px solid #dc2626;outline-offset:1px}
+.legend{margin-top:10px;gap:14px;font-size:12px;justify-content:center}
+.item.pick{font:inherit;width:100%;cursor:pointer;color:var(--navy);text-align:left}
+/* มือถือ: ช่องกรอกต้อง 16px ขึ้นไป หน้าจอจึงไม่ซูมเอง (ยังใช้สองนิ้วซูมได้) */
+@media(max-width:1024px),(pointer:coarse){input,select,textarea,label.f>input,label.f>select,label.f>textarea{font-size:16px!important}}
+@media(max-width:700px){.brand img{height:36px}.who{font-size:12px}.top{padding:8px 10px}}

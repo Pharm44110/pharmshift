@@ -20,6 +20,8 @@
       }
       if (((s.code === 'ด' && isEvening(x.code)) || (isEvening(s.code) && x.code === 'ด')) && Math.abs(Date.parse(x.date) - Date.parse(s.date)) <= DAY)
         return 'เวรดึกกับเวรบ่ายอยู่วันเดียวกันหรือติดกัน';
+      if (s.code === 'ด' && x.code === 'ด' && x.date !== s.date && Math.abs(Date.parse(x.date) - Date.parse(s.date)) <= DAY)
+        return 'เวรดึกติดกันสองวัน';
     }
     return '';
   }
@@ -81,10 +83,34 @@
         });
       });
     });
-    ['tech', 'staff'].forEach(group => {
-      const people = users.filter(u => u.active && u.canShift && u.group === group);
+    // คนที่รับได้ไม่ครบทุกเวร ได้ตามคิวของเวรที่รับได้ ไม่ดึงเวรมาให้เท่าคนอื่น
+    const full = (u, group) => !u.quota && slots.filter(s => s.group === group).every(s => allowed(u, s.code));
+    const inGroup = g => users.filter(u => u.active && u.canShift && u.group === g);
+    const inMonth = g => out.filter(s => s.group === g && s.date.slice(0, 7) === month);
+    const even = () => ['tech', 'staff'].forEach(group => {
+      const people = inGroup(group).filter(u => full(u, group));
       runs.forEach(run => balance(people, out.filter(s => s.group === group && run.includes(s.date)), all, slots, holidays));
-      balance(people, out.filter(s => s.group === group && s.date.slice(0, 7) === month), all, slots, holidays, runs);
+      balance(people, inMonth(group), all, slots, holidays, runs);
+    });
+    even();
+    // คนที่กำหนดสัดส่วนเวรไว้ เช่น 50% = ครึ่งหนึ่งของค่าเฉลี่ยคนที่ขึ้นได้ครบ
+    ['pharm', 'tech', 'staff'].forEach(group => {
+      const pool = inMonth(group), others = inGroup(group).filter(u => full(u, group));
+      const count = u => pool.filter(s => s.uid === u.id).length;
+      inGroup(group).filter(u => u.quota && others.length).forEach(u => {
+        const target = Math.round(others.reduce((a, o) => a + count(o), 0) / others.length * u.quota / 100);
+        for (let guard = 0; guard < 200 && count(u) !== target; guard++) {
+          const more = count(u) < target;
+          const ranked = others.slice().sort((a, b) => more ? count(b) - count(a) : count(a) - count(b));
+          let done = false;
+          for (const o of ranked) {
+            const from = more ? o : u, to = more ? u : o;
+            const s = pool.filter(x => x.uid === from.id && allowed(to, x.code) && !conflict(all, slots, to.id, x)).pop();
+            if (s) { s.uid = to.id; done = true; break; }
+          }
+          if (!done) break;
+        }
+      });
     });
     out.sort((a, b) => a.date.localeCompare(b.date));
     out.forEach((s, i) => s.seq = i);

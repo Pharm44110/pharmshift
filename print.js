@@ -25,42 +25,43 @@ const Print = (() => {
     return (baht ? read(baht) : 'ศูนย์') + 'บาท' + (st ? read(st) + 'สตางค์' : 'ถ้วน');
   }
 
-  async function run(html, size, margin) {
+  async function run(html, size, name) {
     if (window.liff && liff.isInClient && liff.isInClient()) {
       U().toast('การพิมพ์ต้องเปิดในเบราว์เซอร์ กำลังเปิดให้...');
       return liff.openWindow({ url: location.origin + location.pathname, external: true });
     }
     let st = document.getElementById('pagesize');
     if (!st) { st = document.createElement('style'); st.id = 'pagesize'; document.head.appendChild(st); }
-    st.textContent = `@page{size:${size};margin:${margin}}`;
+    st.textContent = `@page{size:${size};margin:0}`; // ขอบ 0 = ไม่มีหัวกระดาษของเบราว์เซอร์
     document.getElementById('print').innerHTML = html;
-    await Promise.all([document.fonts.load('16pt THSarabun'), document.fonts.load('bold 16pt THSarabun')]);
+    await Promise.all([document.fonts.load('14pt THSarabun', 'ก1'), document.fonts.load('bold 14pt THSarabun', 'ก1')]);
     await Promise.all([...document.querySelectorAll('#print img')].map(i => i.decode().catch(() => {})));
+    document.title = name; // ใช้เป็นชื่อไฟล์ PDF
+    window.addEventListener('afterprint', () => { document.title = 'PharmShift'; }, { once: true });
     window.print();
   }
 
-  /** บล็อกลงชื่อ: ใส่ลายเซ็นอิเล็กทรอนิกส์เมื่อชื่อผู้ลงนามตรงกับผู้อนุมัติ */
-  function signs(list, approverId) {
+  /* ลายเซ็นอิเล็กทรอนิกส์: ใส่เมื่อชื่อผู้ลงนามตรงกับผู้อนุมัติ */
+  function sigOf(s, approverId) {
     const a = approverId && U().user(approverId);
     const key = n => String(n).replace(/^(นางสาว|น\.ส\.|นาง|นาย|ภก\.|ภญ\.)/, '').replace(/[\s์]/g, '');
     const sig = a && S().signatures && S().signatures[approverId];
-    return `<div class="signs">${list.map(s => `<div><div class="sigline">${sig && key(a.name) === key(s.name) ? `<img src="${esc(sig)}" alt="">` : ''}</div>
-      (ลงชื่อ)…………………………………<br>(${esc(s.name)})<br>${esc(s.position)}${s.title ? '<br>' + esc(s.title) : ''}</div>`).join('')}</div>`;
+    return sig && key(a.name) === key(s.name) ? `<img src="${esc(sig)}" alt="">` : '';
   }
+  const signs = (list, approverId) => `<div class="signs">${list.map(s => `<div><div class="sigline">${sigOf(s, approverId)}</div>
+    (ลงชื่อ)…………………………………<br>(${esc(s.name)})<br>${esc(s.position)}${s.title ? '<br>' + esc(s.title) : ''}</div>`).join('')}</div>`;
+  const cols = list => `<colgroup>${list.map(w => `<col style="width:${(w / list.reduce((a, b) => a + b, 0) * 100).toFixed(3)}%">`).join('')}</colgroup>`;
 
   /* ----- ตารางเวร / ใบสรุปส่งการเงิน (A4 แนวนอน) ----- */
-  function roster({ title, sub, days, shifts, people, signers, approver, legend }) {
-    const name = 47, pos = 33, no = 7, note = 15;
-    // ย่อตัวอักษรตามจำนวนคน ให้แต่ละแผ่นจบในหน้าเดียวพร้อมช่องลงนาม
-    const fs = Math.max(10.5, Math.min(14, (138 / Math.max(people.length, 1) - 0.2) / 0.43)).toFixed(1);
-    const n = days.length, cell = ((281 - name - pos - no - note) / n).toFixed(2);
+  function roster({ title, sub, days, shifts, people, signers, approver }) {
+    const n = days.length;
+    // คนมากย่อความสูงแถว ให้แต่ละแผ่นจบในหน้าเดียวพร้อมช่องลงนาม
+    const row = Math.min(5.2, 132 / Math.max(people.length, 1)), fs = Math.min(11, row * 2.15).toFixed(1);
     const th = d => `<th class="${U().isOff(d) ? 'off' : ''}">${+d.slice(8)}</th>`;
-    return `<div class="page compact"><table class="f" style="font-size:${fs}pt">
-      <colgroup><col style="width:${no}mm"><col style="width:${name}mm"><col style="width:${pos}mm">${days.map(() => `<col style="width:${cell}mm">`).join('')}<col style="width:${note}mm"></colgroup>
-      <thead><tr><th class="title" colspan="${n + 4}" style="font-size:15pt">${title}<br>${sub}</th></tr>
-      <tr><th rowspan="2">ที่</th><th rowspan="2">ชื่อ-สกุล</th><th rowspan="2">ตำแหน่ง</th><th colspan="${n}">วันที่</th><th rowspan="2">หมายเหตุ</th></tr><tr>${days.map(th).join('')}</tr></thead>
-      <tbody>${people.map((u, i) => `<tr><td>${i + 1}</td><td class="l">${esc(u.name)}</td><td class="l" style="font-size:.78em">${esc(u.position)}</td>${days.map(d => `<td class="${U().isOff(d) ? 'off' : ''}">${shifts.filter(s => s.uid === u.id && s.date === d).sort(U().byTime).map(s => esc(s.code)).join('/').replace(/^(.+\/.+)$/, '<span class="two">$1</span>')}</td>`).join('')}<td></td></tr>`).join('')}</tbody></table>
-      ${legend ? '<div style="font-size:11pt"><b>หมายเหตุ</b> เวรดึก(ด) 24.00-08.00 น. • เวรเช้าห้องยาใน(ช) และห้องยานอก(น) 08.00-16.00 น. • เวรบ่าย(บ บ1 บ2) 16.00-24.00 น.</div>' : ''}
+    return `<div class="page roster"><div class="title">${title}<br>${sub}</div><table class="f" style="font-size:${fs}pt">
+      ${cols([6, 48, 32].concat(days.map(() => 171 / n), [16]))}
+      <thead><tr><th rowspan="2">ที่</th><th rowspan="2">ชื่อ-สกุล</th><th rowspan="2">ตำแหน่ง</th><th colspan="${n}">วันที่</th><th rowspan="2">หมายเหตุ</th></tr><tr>${days.map(th).join('')}</tr></thead>
+      <tbody>${people.map((u, i) => `<tr style="height:${row.toFixed(2)}mm"><td>${i + 1}</td><td class="l">${esc(u.name)}</td><td class="l pos">${esc(u.position)}</td>${days.map(d => `<td class="${U().isOff(d) ? 'off' : ''}">${shifts.filter(s => s.uid === u.id && s.date === d).sort(U().byTime).map(s => esc(s.code)).join('/').replace(/^(.+\/.+)$/, '<span class="two">$1</span>')}</td>`).join('')}<td></td></tr>`).join('')}</tbody></table>
       ${signs(signers, approver)}</div>`;
   }
   const ordered = ids => [...new Set(ids)].map(U().user).sort((a, b) => ['pharm', 'tech', 'staff'].indexOf(a.group) - ['pharm', 'tech', 'staff'].indexOf(b.group) || a.order - b.order);
@@ -72,7 +73,7 @@ const Print = (() => {
     if (!all.length) return U().toast('ยังไม่มีเวรให้พิมพ์', true);
     const end = [p.endDate, U().lastDay(ym)].concat(all.map(s => s.date)).sort().pop();
     const box = U().modal(`<h3>พิมพ์ตารางเวร (3 แผ่น)</h3><label class="f">ข้อมูล<select id="pv"><option value="current">ตารางปัจจุบัน</option>${p.baseline ? '<option value="base">ตารางตั้งต้น</option>' : ''}</select></label>
-      <label class="f">พิมพ์ถึงวันที่<input type="date" id="pe" value="${end}" min="${U().lastDay(ym)}" max="${end}"></label><button class="b p big" id="go">พิมพ์ / บันทึก PDF</button>`);
+      <label class="f">พิมพ์ถึงวันที่<br>${U().dmy(`id="pe" min="${U().lastDay(ym)}" max="${end}"`, end)}</label><button class="b p big" id="go">พิมพ์ / บันทึก PDF</button>`);
     box.querySelector('#go').onclick = () => {
       const to = box.querySelector('#pe').value || end;
       let shifts = box.querySelector('#pv').value === 'base' ? U().baselineShifts(type, ym) : all;
@@ -81,10 +82,10 @@ const Print = (() => {
       const signers = S().config.signers[type === 'rider' ? 'schedR' : 'sched'];
       const everyone = type === 'rider' ? shifts.map(s => s.uid) : shifts.map(s => s.uid).concat(S().users.filter(u => u.active && u.canShift).map(u => u.id));
       const people = ordered(everyone);
-      const html = [['', people], ['gov', people.filter(u => u.otGroup === 'gov')], ['emp', people.filter(u => u.otGroup === 'emp')]].map(([g, list]) => roster({
-        title: titleOf(type, ym), sub: 'ของส่วนราชการ ' + HOSP + (g ? ` (กลุ่มเบิก OT ${OTG[g]})` : ''), days, shifts, people: list, signers, approver: p.approvedBy, legend: type === 'normal'
+      const html = [['', people], ['gov', people.filter(u => u.otGroup === 'gov')], ['emp', people.filter(u => u.otGroup === 'emp')]].filter(x => x[1].length).map(([, list]) => roster({
+        title: titleOf(type, ym), sub: 'ของส่วนราชการ ' + HOSP, days, shifts, people: list, signers, approver: p.approvedBy
       })).join('');
-      U().closeModal(); run(html, 'A4 landscape', '6mm 8mm');
+      U().closeModal(); run(html, 'A4 landscape', 'ตารางเวร ' + U().thMonth(ym));
     };
   }
 
@@ -105,61 +106,87 @@ const Print = (() => {
       if (!shifts.length) return;
       const ds = shifts.map(s => s.date).sort();
       const days = set === 2 ? Scheduler.dates(ds[0], ds[ds.length - 1]) : Scheduler.dates(ym + '-01', U().lastDay(ym));
-      html += roster({ title: titleOf(type, ym) + note(set), sub: `ของส่วนราชการ ${HOSP} (กลุ่มเบิก OT ${OTG[g]})`, days, shifts, people: ordered(shifts.map(s => s.uid)), signers: S().config.signers[type === 'rider' ? 'sumR' : 'sumN'], approver: approverOf(ym, type) });
+      html += roster({ title: titleOf(type, ym) + note(set), sub: 'ของส่วนราชการ ' + HOSP, days, shifts, people: ordered(shifts.map(s => s.uid)), signers: S().config.signers[type === 'rider' ? 'sumR' : 'sumN'], approver: approverOf(ym, type) });
     }));
     if (!html) return U().toast('ไม่มีเวรที่อนุมัติแล้วในเดือนนี้', true);
-    run(html, 'A4 landscape', '6mm 8mm');
+    run(html, 'A4 landscape', 'ใบสรุปตารางเวรส่งการเงิน ' + U().thMonth(ym));
   }
 
   /* ----- ใบเบิกเงิน OT กระดาษ F14 (35.56 x 21.59 ซม.) แนวนอน ----- */
+  const baht = n => Number(n).toLocaleString('th-TH', { maximumFractionDigits: 2 });
+  const hhmm = t => t.replace(':', '.');
+  const PER_PAGE = 11, LAST_PAGE = 8; // จำนวนคนต่อหน้า / หน้าสุดท้ายที่ต้องเหลือที่ให้ยอดรวมและลายเซ็น
+  function paginate(list) {
+    const pages = []; let i = 0;
+    while (list.length - i > LAST_PAGE) {
+      const take = Math.min(PER_PAGE, list.length - i - 1);
+      pages.push(list.slice(i, i + take)); i += take;
+    }
+    pages.push(list.slice(i));
+    return pages;
+  }
   function pay(ym, set) {
     const all = otShifts(ym, set);
-    const days = Scheduler.dates(ym + '-01', U().lastDay(ym));
-    let html = '';
+    const days = Scheduler.dates(ym + '-01', U().lastDay(ym)), n = days.length;
+    const sheets = [];
     ['gov', 'emp'].forEach(g => {
       const shifts = all.filter(s => U().user(s.uid).otGroup === g);
       let ids = shifts.map(s => s.uid);
       if (set === 1) ids = ids.concat(U().baselineShifts('normal', ym).concat(U().baselineShifts('rider', ym)).filter(s => s.date.slice(0, 7) === ym && U().user(s.uid).otGroup === g).map(s => s.uid));
       const people = ordered(ids);
       if (!people.length) return;
-      let total = 0;
-      const rows = people.map((u, i) => {
+      let total = 0, no = 0;
+      const rows = people.map(u => {
         const mine = shifts.filter(s => s.uid === u.id);
         const sum = mine.reduce((a, s) => a + s.amount, 0); total += sum;
         const off = mine.filter(s => U().isOff(s.date)).length;
         const r = S().config.rates[u.payClass] || {};
-        return `<tr style="height:6.1mm"><td>${i + 1}</td><td class="l">${esc(u.name)}</td><td>${u.salary ? Number(u.salary).toLocaleString() : ''}</td><td>${r.full || ''}</td>
-          ${days.map(d => `<td class="${U().isOff(d) ? 'off' : ''}" style="font-size:11pt">${mine.filter(s => s.date === d).map(s => esc(s.code)).join('/').replace(/^(.+\/.+)$/, '<span class="two">$1</span>')}</td>`).join('')}
-          <td>${mine.length - off || ''}</td><td>${off || ''}</td><td>${mine.reduce((a, s) => a + U().slot(s).hours, 0) || ''}</td><td>${sum ? U().money(sum) : '0'}</td><td></td><td></td><td></td></tr>`;
-      }).join('');
-      const cols = [7, 44, 16, 14].concat(days.map(() => (162 / days.length).toFixed(2))).concat([10, 10, 11, 22, 11, 20, 11]);
-      html += `<div class="page" style="font-size:13pt"><table class="f"><colgroup>${cols.map(w => `<col style="width:${w}mm">`).join('')}</colgroup>
-        <thead><tr><th class="title" colspan="${days.length + 11}" style="font-size:16pt">หลักฐานการจ่ายเงินตอบแทนนอกเวลาราชการ${note(set)}<br>ชื่อ ส่วนราชการ โรงพยาบาลพยัคฆภูมิพิสัย ประจำเดือน ${U().MONTHS[+ym.slice(5) - 1]} พ.ศ. ${+ym.slice(0, 4) + 543} (กลุ่มเบิก OT ${OTG[g]})<br>เบิกตามฎีกาที่.............................ลงวันที่...........เดือน............................พ.ศ...............</th></tr>
-        <tr><th rowspan="2">ที่</th><th rowspan="2">ชื่อ-สกุล</th><th rowspan="2" style="font-size:11pt">อัตรา<br>เงินเดือน</th><th rowspan="2" style="font-size:11pt">อัตราเงิน<br>ตอบแทน</th><th colspan="${days.length}">วันที่และเวลา(น.)ที่ปฏิบัติงานนอกเวลา</th><th colspan="3">รวมเวลาปฏิบัติงาน</th><th rowspan="2">จำนวนเงิน</th><th rowspan="2">ว/ด/ป</th><th rowspan="2">ลายมือชื่อ<br>ผู้รับเงิน</th><th rowspan="2">หมาย<br>เหตุ</th></tr>
-        <tr>${days.map(d => `<th class="${U().isOff(d) ? 'off' : ''}">${+d.slice(8)}</th>`).join('')}<th style="font-size:9.5pt">วันปกติ</th><th style="font-size:9.5pt">วันหยุด</th><th style="font-size:9.5pt">ชั่วโมง</th></tr></thead>
-        <tbody>${rows}<tr><td class="l" colspan="${days.length + 4}"><b>รวมจ่ายเงินทั้งสิ้น (ตัวอักษร) (${bahtText(total)})</b></td><td colspan="3"><b>รวมเป็นเงิน</b></td><td><b>${U().money(total)}</b></td><td colspan="3">บาท</td></tr></tbody></table>
-        <div>ขอรับรองว่าผู้มีรายชื่อข้างต้นปฏิบัติงานนอกเวลาราชการจริง</div>${signs(S().config.signers.pay, approverOf(ym, 'normal'))}</div>`;
+        const cell = d => {
+          const list = mine.filter(s => s.date === d);
+          return list.length ? `<div class="vt" style="${list.length > 2 ? 'font-size:6pt' : ''}">${list.map(s => `<i>${hhmm(U().slot(s).start)}-${hhmm(U().slot(s).end)}</i>`).join('')}</div>` : '';
+        };
+        return `<tr class="p"><td>${++no}</td><td class="l">${esc(u.name)}</td><td>${u.salary ? baht(u.salary) : ''}</td><td>${r.full || ''}</td>
+          ${days.map(d => `<td class="t ${U().isOff(d) ? 'off' : ''}">${cell(d)}</td>`).join('')}
+          <td>${mine.length - off || ''}</td><td>${off || ''}</td><td>${mine.reduce((a, s) => a + U().slot(s).hours, 0) || ''}</td><td>${sum ? baht(sum) : '-'}</td><td></td><td>${sum ? '' : '-'}</td><td></td></tr>`;
+      });
+      const head = `<div class="title">หลักฐานการจ่ายเงินตอบแทนนอกเวลาราชการ${note(set)}<br>ชื่อ ส่วนราชการ โรงพยาบาลพยัคฆภูมิพิสัย ประจำเดือน ${U().MONTHS[+ym.slice(5) - 1]} พ.ศ. ${+ym.slice(0, 4) + 543}<br>เบิกตามฎีกาที่..........................................ลงวันที่...........เดือน.....................................พ.ศ................</div>`;
+      const thead = `${cols([7, 48, 17, 15].concat(days.map(() => 167 / n), [11, 11, 11, 16, 13, 19, 16]))}
+        <thead><tr><th rowspan="2">ที่</th><th rowspan="2">ชื่อ-สกุล</th><th rowspan="2">อัตรา<br>เงินเดือน</th><th rowspan="2">อัตรา<br>เงิน<br>ตอบแทน</th><th colspan="${n}">วันที่และเวลา(น.)ที่ปฏิบัติงานนอกเวลา</th><th colspan="3">รวมเวลาปฏิบัติงาน</th><th rowspan="2">จำนวน<br>เงิน</th><th rowspan="2">ว/ด/ป</th><th rowspan="2">ลายมือชื่อ<br>ผู้รับเงิน</th><th rowspan="2">หมายเหตุ</th></tr>
+        <tr>${days.map(d => `<th class="${U().isOff(d) ? 'off' : ''}">${+d.slice(8)}</th>`).join('')}<th style="font-size:9pt">วันปกติ</th><th style="font-size:9pt">วันหยุด</th><th style="font-size:9pt">ชั่วโมง</th></tr></thead>`;
+      const foot = `<tr class="total"><td></td><td class="l" colspan="${n + 3}">รวมจ่ายเงินทั้งสิ้น (ตัวอักษร) (${bahtText(total)})</td><td class="box" colspan="3">รวมเป็นเงิน</td><td class="box">${baht(total)}</td><td class="box" colspan="3">บาท</td></tr>`;
+      const sign = s => `<div><div class="sigline">${sigOf(s, approverOf(ym, 'normal'))}</div>ลงชื่อ ............................................${esc(s.title)}<div class="pname">(${esc(s.name)})<br>${esc(s.position)}</div></div>`;
+      const pages = paginate(rows);
+      pages.forEach((chunk, i) => {
+        const last = i === pages.length - 1;
+        sheets.push(`<div class="page pay">${head}<table class="f">${thead}<tbody>${chunk.join('')}${last ? foot : ''}</tbody></table>${last ? `<div class="cert">ขอรับรองว่าผู้มีรายชื่อข้างต้นปฏิบัติงานนอกเวลาราชการจริง</div><div class="paysigns">${S().config.signers.pay.map(sign).join('')}</div>` : ''}</div>`);
+      });
     });
-    if (!html) return U().toast('ไม่มีข้อมูลเบิกในเดือนนี้', true);
-    run(html, '355.6mm 215.9mm', '8mm');
+    if (!sheets.length) return U().toast('ไม่มีข้อมูลเบิกในเดือนนี้', true);
+    run(sheets.join(''), '355.6mm 215.9mm', 'ใบเบิกเงิน OT ' + U().thMonth(ym));
   }
 
   /* ----- ใบสรุปรายบุคคล A4 แนวตั้ง ----- */
   function person(ym, set) {
-    const all = otShifts(ym, set);
+    const all = otShifts(ym, set), PER = 28;
     const html = ordered(all.map(s => s.uid)).map(u => {
       const mine = all.filter(s => s.uid === u.id), total = mine.reduce((a, s) => a + s.amount, 0);
-      return `<div class="page" style="font-size:16pt"><div class="ph" style="font-size:18pt">รายละเอียดแบบบันทึกการขอเบิกจ่ายเงินค่าปฏิบัติงานนอกเวลาราชการ</div>
-        <div style="text-align:center">ตามระเบียบกระทรวงสาธารณสุข ว่าด้วยการจ่ายเงินค่าปฏิบัติงานนอกเวลาราชการ พ.ศ. 2566</div>
-        <div class="ph" style="margin:3mm 0">ของ ${esc(u.name)} ตำแหน่ง ${esc(u.position)} อัตราเงินเดือน ${u.salary ? U().money(u.salary) : '……………'} บาท${note(set)}</div>
-        <table class="f person" style="${mine.length > 28 ? 'font-size:14pt' : ''}"><colgroup><col style="width:12mm"><col style="width:35mm"><col style="width:45mm"><col style="width:35mm"><col></colgroup>
+      const pages = Math.max(1, Math.ceil(mine.length / PER));
+      return Array.from({ length: pages }, (_, p) => {
+        const last = p === pages - 1;
+        return `<div class="page person"><div class="title">รายละเอียดแบบบันทึกการขอเบิกจ่ายเงินค่าปฏิบัติงานนอกเวลาราชการ</div>
+        <div class="law">ตามระเบียบกระทรวงสาธารณสุขว่าด้วยการจ่ายเงินค่าปฏิบัตงานนอกเวลาราชการ&nbsp; พ.ศ. 2566</div>
+        <div class="owner">ของ ${esc(u.name)} ตำแหน่ง ${esc(u.position)} อัตราเงินเดือน ${u.salary ? U().money(u.salary) : '……………'} บาท${note(set)}</div>
+        <table class="f">${cols([11, 36, 56, 35, 47])}
         <thead><tr><th>ที่</th><th>วัน-เดือน-ปี</th><th>เวลา</th><th>เบิกเวรละ</th><th>หมายเหตุ</th></tr></thead>
-        <tbody>${mine.map((s, i) => `<tr><td>${i + 1}</td><td>${U().thShort(s.date)}</td><td>${U().slot(s).start.replace(':', '.')}-${U().slot(s).end.replace(':', '.')}น.</td><td>${s.amount.toLocaleString()}</td><td>${esc(s.code)}${s.factor !== 1 ? ` (ส่วนเพิ่ม ${s.factor} เท่า)` : ''}</td></tr>`).join('')}</tbody></table>
-        <div style="margin:3mm 8mm">รวม &nbsp; <b>${mine.length}</b> &nbsp; เวร &nbsp; คิดเป็น &nbsp; <b>${mine.reduce((a, s) => a + U().slot(s).hours, 0)}</b> &nbsp; ชั่วโมง<br>รวมเป็นเงิน &nbsp; <b>${U().money(total)}</b> บาท &nbsp; ( ${bahtText(total)} )</div>
-        <div style="margin-left:45%">${signs(S().config.signers.person, approverOf(ym, 'normal'))}</div></div>`;
+        <tbody>${mine.slice(p * PER, (p + 1) * PER).map((s, i) => `<tr><td>${p * PER + i + 1}</td><td>${U().thShort(s.date)}</td><td>${hhmm(U().slot(s).start)}-${hhmm(U().slot(s).end)}น.</td><td>${baht(s.amount)}</td><td>${esc(s.code)}${s.factor !== 1 ? ` (ส่วนเพิ่ม ${s.factor} เท่า)` : ''}</td></tr>`).join('')}</tbody></table>
+        ${last ? `<div class="sum"><span>รวม</span><span>${mine.length}</span><span>เวร</span><span>คิดเป็น</span><span>${mine.reduce((a, s) => a + U().slot(s).hours, 0)}</span><span>ชั่วโมง</span>
+          <span>รวมเป็นเงิน</span><span>${U().money(total)}&nbsp; บาท</span><span class="money">( ${bahtText(total)} )</span></div>
+        <div class="psign">${S().config.signers.person.map(s => `<div class="sigline">${sigOf(s, approverOf(ym, 'normal'))}</div>(${esc(s.name)})<br>${esc(s.position)}${s.title ? '<br>' + esc(s.title) : ''}`).join('')}</div>` : ''}
+        <div class="pageno">หน้า ${p + 1} จาก ${pages}</div></div>`;
+      }).join('');
     }).join('');
     if (!html) return U().toast('ไม่มีเวรที่อนุมัติแล้วในเดือนนี้', true);
-    run(html, 'A4 portrait', '15mm');
+    run(html, 'A4 portrait', 'ใบสรุปรายบุคคล ' + U().thMonth(ym));
   }
 
   return { scheduleDialog, summary, pay, person, bahtText };

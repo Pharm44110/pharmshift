@@ -5,19 +5,24 @@ const App = (() => {
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const MONTHS = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
   const DOW = ['อา','จ','อ','พ','พฤ','ศ','ส'];
-  const ROLES = { admin: 'แอดมิน', head: 'หัวหน้างาน', scheduler: 'ผู้จัดเวร', user: 'ผู้ใช้งานทั่วไป' };
-  const GROUPS = { pharm: 'เภสัชกร', tech: 'จพ.', staff: 'ลจ.' };
+  const ROLES = { admin: 'แอดมิน', head: 'หัวหน้างาน', scheduler: 'ผู้จัดเวร', user: 'ผู้ใช้งานทั่วไป', ot: 'ผู้เบิกโอที' };
+  const GROUPS = { pharm: 'เภสัชกร', tech: 'เจ้าพนักงาน', staff: 'ลูกจ้าง' };
+  const SHORT = { pharm: '(ภ)', tech: '(จ)', staff: '(ล)' };
   const CLASSES = { pharm: 'เภสัชกร', tech: 'เจ้าพนักงาน', clerk: 'พนักงานธุรการ', staff: 'ลูกจ้าง' };
   const OTG = { gov: 'ข้าราชการ', emp: 'ลูกจ้าง' };
   const KIND = { sell: 'ขายเวร', buy: 'ซื้อเวร', swap: 'แลกเวร' };
   const ST = { pending: 'รอตอบรับ', accepted: 'สำเร็จ', rejected: 'ปฏิเสธ', cancelled: 'ยกเลิก' };
   const PST = { draft: 'ฉบับร่าง', pending: 'รออนุมัติ', approved: 'อนุมัติแล้ว' };
 
-  let S = null, page = 'home', ui = { month: '', type: 'normal', view: 'current', tab: 'users', draft: null, dirty: false };
+  let S = null, page = 'home', ui = { month: '', type: 'normal', view: 'current', mode: 'compact', history: 'mine', tab: 'users', draft: null, dirty: false };
+  // มือถือ: จำการล็อกอินไว้  คอมพิวเตอร์: ออกจากระบบเมื่อปิดแท็บ
+  const MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const box = () => MOBILE ? localStorage : sessionStorage;
   const store = {
-    get: k => { try { return localStorage.getItem('ps_' + k); } catch (e) { return null; } },
-    set: (k, v) => { try { v == null ? localStorage.removeItem('ps_' + k) : localStorage.setItem('ps_' + k, v); } catch (e) {} }
+    get: k => { try { return box().getItem('ps_' + k); } catch (e) { return null; } },
+    set: (k, v) => { try { v == null ? box().removeItem('ps_' + k) : box().setItem('ps_' + k, v); } catch (e) {} }
   };
+  try { if (!MOBILE) localStorage.removeItem('ps_token'); } catch (e) {}
   let token = store.get('token'), idToken = null, params = new URLSearchParams(location.search);
 
   /* ---------- พื้นฐาน ---------- */
@@ -30,7 +35,7 @@ const App = (() => {
   const user = id => S.users.find(u => u.id === id) || { name: '(ไม่พบ)', position: '', order: 999 };
   const boss = () => ['admin', 'head'].includes(S.me.role);
   const arranger = () => boss() || S.me.role === 'scheduler';
-  const canOT = () => boss() || (S.me.role === 'scheduler' && S.config.general.schedulerOT);
+  const canOT = () => boss() || S.me.role === 'ot' || (S.me.role === 'scheduler' && S.config.general.schedulerOT);
   const slot = s => Scheduler.slotOf(S.config.slots, s);
   const period = (type, ym) => S.periods.find(p => p.key === type + '|' + ym) || { status: 'draft', unlocked: '', endDate: '', baseline: '' };
   const isOff = d => Scheduler.dayType(d, S.config.holidays) !== 'wd';
@@ -86,7 +91,10 @@ const App = (() => {
       if (d && d.exp * 1000 < Date.now() + 60000) { liff.logout(); if (liff.isInClient()) location.reload(); else idToken = null; }
       else idToken = liff.getIDToken();
     }
+    // บนคอมพิวเตอร์ ไม่เข้าระบบด้วย LINE อัตโนมัติในแท็บใหม่
+    if (!MOBILE && !liff.isInClient() && !store.get('linelogin')) idToken = null;
   }
+  const lineLogin = () => { store.set('linelogin', '1'); liff.login({ redirectUri: location.href }); };
   async function signIn() {
     if (idToken) {
       try { const r = await api('lineLogin', { idToken }); if (r.token) { token = r.token; store.set('token', token); return load(); } }
@@ -109,7 +117,7 @@ const App = (() => {
       try { const r = await api('login', { ...formData(e.target), idToken }); token = r.token; store.set('token', token); await load(); }
       catch (err) { toast(err.message, true); }
     };
-    if ($('#linebtn')) $('#linebtn').onclick = () => liff.login({ redirectUri: location.href });
+    if ($('#linebtn')) $('#linebtn').onclick = lineLogin;
   }
 
   async function load() {
@@ -143,7 +151,7 @@ const App = (() => {
     items.push(['account', 'บัญชีของฉัน']);
     if (page !== 'ack' && !items.some(i => i[0] === page)) page = 'home';
     $('#nav').innerHTML = items.map(([k, v]) => `<button data-go="${k}" class="${k === page ? 'on' : ''}">${esc(v)}</button>`).join('');
-    $('#who').innerHTML = `${esc(S.me.name)}<br>${ROLES[S.me.role]}`;
+    $('#who').innerHTML = esc(S.me.name) + (S.me.role === 'user' ? '' : '<br>' + ROLES[S.me.role]);
     ({ home, schedule, mine, trade, checkin, arrange, ot, settings, account, ack })[page]($('#main'));
   }
 
@@ -161,6 +169,11 @@ const App = (() => {
       ui.dirty = false; ui.draft = null; ui[b.dataset.seg] = b.dataset.v; render();
     });
   }
+
+  /* ---------- ช่องวันที่แบบ วว/ดด/ปปปป (พ.ศ.) ---------- */
+  const dmy = (attrs, value) => `<span class="date"><span>${value ? thShort(value) : 'วว/ดด/ปปปป'}</span><input type="date" ${attrs} value="${esc(value || '')}"></span>`;
+  document.addEventListener('click', e => { const i = e.target.closest('.date') && e.target.closest('.date').querySelector('input'); if (i && !i.disabled) { try { i.showPicker(); } catch (x) {} } });
+  document.addEventListener('input', e => { const w = e.target.closest && e.target.closest('.date'); if (w) w.firstElementChild.textContent = e.target.value ? thShort(e.target.value) : 'วว/ดด/ปปปป'; }, true);
 
   /* ---------- ตารางรวม ---------- */
   function monthDays(type, ym, list) {
@@ -204,7 +217,7 @@ const App = (() => {
         const t = Scheduler.dayType(d, S.config.holidays), out = [];
         if (!ghost.some(s => s.date === d)) S.config.slots.filter(x => x.group !== 'any').forEach(x => {
           const n = shifts.filter(s => s.date === d && s.code === x.code && s.group === x.group).length - (+x[t] || 0);
-          if (n) out.push((n < 0 ? 'ขาด ' : 'เกิน ') + x.code + (x.code === 'ช' || x.code === 'น' ? GROUPS[x.group][0] : '') + (Math.abs(n) > 1 ? '×' + Math.abs(n) : ''));
+          if (n) out.push((n < 0 ? 'ขาด ' : 'เกิน ') + x.code + (x.code === 'ช' || x.code === 'น' ? SHORT[x.group] : '') + (Math.abs(n) > 1 ? '×' + Math.abs(n) : ''));
         });
         return `<td class="miss">${out.join('<br>')}</td>`;
       }).join('')}<td></td></tr>`;
@@ -227,12 +240,29 @@ const App = (() => {
     const days = monthDays(ui.type, ui.month, shifts);
     const ghost = ghostFor(ui.type, ui.month, days);
     el.innerHTML = `<div class="row between"><h2>ตารางเวร</h2>${monthPicker()}</div>
-      <div class="row" style="margin-bottom:10px">${seg('type', [['normal', 'เวรปกติ'], ['rider', 'ไรเดอร์']])}${seg('view', [['current', 'ปัจจุบัน'], ['original', 'ตั้งต้น']])}
+      <div class="row" style="margin-bottom:10px">${seg('mode', [['compact', 'แบบย่อ'], ['full', 'แบบเต็ม']])}${seg('type', [['normal', 'เวรปกติ'], ['rider', 'ไรเดอร์']])}${seg('view', [['current', 'ปัจจุบัน'], ['original', 'ตั้งต้น']])}
       <span class="badge ${p.status}">${PST[p.status]}</span></div>
-      ${show || ghost.some(s => s.date >= days[0]) ? grid({ days, shifts, ghost, type: ui.type }) : `<div class="card center"><img src="img/lemon17.png" width="130" alt=""><p>ยังไม่มีตารางเวรที่อนุมัติของเดือนนี้</p></div>`}
-      <p class="muted">แตะที่เวรเพื่อดูประวัติ ซื้อ ขาย หรือแลก • ✓ = เจ้าตัวรับทราบแล้ว • ช่องสีเทาเข้มแก้ไม่ได้</p>`;
+      <div id="sbody"></div>`;
     bindMonth(el); bindSeg(el);
-    bindChips(el, shifts.concat(ghost), ui.view === 'original');
+    const body = $('#sbody', el), all = shifts.concat(ghost), readonly = ui.view === 'original';
+    const inMonth = all.filter((s, i) => s.date.slice(0, 7) === ui.month && all.findIndex(x => x.id === s.id) === i);
+    if (!(show || ghost.some(s => s.date >= days[0]))) { body.innerHTML = '<div class="card center"><img src="img/lemon17.png" width="130" alt=""><p>ยังไม่มีตารางเวรที่อนุมัติของเดือนนี้</p></div>'; return; }
+    if (ui.mode === 'full') {
+      body.innerHTML = grid({ days, shifts, ghost, type: ui.type }) + '<p class="muted">แตะที่เวรเพื่อดูประวัติ ซื้อ ขาย หรือแลก • ✓ = เจ้าตัวรับทราบแล้ว • ช่องสีเทาเข้มแก้ไม่ได้</p>';
+      return bindChips(body, all, readonly);
+    }
+    const codes = [...new Set(inMonth.slice().sort((a, b) => slot(a).start.localeCompare(slot(b).start) || a.code.localeCompare(b.code)).map(s => s.code))];
+    const dotClass = c => c === 'บ1' ? 'b1' : c === 'บ2' ? 'b2' : chipClass(c).replace('chip ', '');
+    const dot = s => `<i class="dot ${dotClass(s.code)}${s.uid === S.me.id ? ' me' : ''}"></i>`;
+    body.innerHTML = `<div class="card"><div class="cal">${DOW.map(d => `<b>${d}</b>`).join('')}${'<div></div>'.repeat(dow(ui.month + '-01'))}${Scheduler.dates(ui.month + '-01', lastDay(ui.month)).map(d =>
+      `<button data-day="${d}" class="${isOff(d) ? 'off' : ''} ${d === S.today ? 'now' : ''}"><small>${+d.slice(8)}</small><span>${inMonth.filter(s => s.date === d).sort(byTime).map(dot).join('')}</span></button>`).join('')}</div>
+      <div class="row legend">${codes.map(c => `<span><i class="dot ${dotClass(c)}"></i> ${esc(c)}</span>`).join('')}<span><i class="dot me"></i> วงแดง = เวรของฉัน</span></div></div>
+      <p class="muted">แตะวันที่เพื่อดูว่ามีเวรอะไร ใครบ้าง</p>`;
+    $$('[data-day]', body).forEach(b => b.onclick = () => {
+      const list = inMonth.filter(s => s.date === b.dataset.day).sort(byTime);
+      const m = modal(`<h3>${DOW[dow(b.dataset.day)]} ${thDate(b.dataset.day)}</h3><div class="list">${list.map(s => `<button class="item pick" data-pick="${esc(s.id)}"><span>${chip(s)} ${esc(user(s.uid).name)}</span><span class="muted">${slot(s).start}-${slot(s).end}</span></button>`).join('') || '<span class="muted">ไม่มีเวรในวันนี้</span>'}</div>`);
+      $$('[data-pick]', m).forEach(x => x.onclick = () => shiftDetail(list.find(s => s.id === x.dataset.pick), readonly));
+    });
   }
   function bindChips(el, list, readonly) {
     $$('[data-shift]', el).forEach(c => c.onclick = () => { const s = list.find(x => x.id === c.dataset.shift); if (s) shiftDetail(s, readonly); });
@@ -241,7 +271,7 @@ const App = (() => {
     const u = user(s.uid), mineShift = s.uid === S.me.id, open = published(s) && !readonly;
     const box = modal(`<h3>${chip(s)} ${thDate(s.date)}</h3><p><b>${esc(u.name)}</b><br>${slot(s).start}-${slot(s).end} น. ${u.phone ? `• <a href="tel:${esc(u.phone)}">${esc(u.phone)}</a>` : ''}<br>
       ${s.ackAt ? '✓ รับทราบแล้ว' : 'ยังไม่กดรับทราบ'} • ${s.inAt ? 'เช็กอิน ' + s.inAt.slice(11, 16) + ' น.' : 'ไม่ได้เช็กอิน'}</p>
-      ${open ? `<div class="row">${mineShift ? '<button class="b p" data-k="sell">ขายเวรนี้</button><button class="b p" data-k="swap">แลกเวรนี้</button>' + (s.ackAt ? '<button class="b g">รับทราบแล้ว</button>' : '<button class="b d" data-ack>รับทราบ</button>') : '<button class="b p" data-k="buy">ขอซื้อเวรนี้</button><button class="b" data-k="swapWith">ขอแลกกับเวรของฉัน</button>'}</div>` : ''}
+      ${open ? `<div class="row">${mineShift ? '<button class="b p" data-k="sell">ขายเวรนี้</button><button class="b p" data-k="swap">แลกเวรนี้</button>' + ackButton(s, 'data-ack') : '<button class="b p" data-k="buy">ขอซื้อเวรนี้</button><button class="b" data-k="swapWith">ขอแลกกับเวรของฉัน</button>'}</div>` : ''}
       <h3 style="margin-top:14px">ประวัติของเวรนี้</h3><div id="log" class="muted">กำลังโหลด...</div>`);
     $$('[data-k]', box).forEach(b => b.onclick = () => tradeForm(b.dataset.k === 'swapWith' ? { kind: 'swap', toUid: s.uid, shiftId2: s.id } : b.dataset.k === 'buy' ? { kind: 'buy', toUid: s.uid, shiftId: s.id } : { kind: b.dataset.k, shiftId: s.id }));
     if ($('[data-ack]', box)) $('[data-ack]', box).onclick = () => act('ack', { ids: [s.id] }, 'รับทราบแล้วคร้าบ');
@@ -252,6 +282,7 @@ const App = (() => {
   }
 
   /* ---------- หน้าหลัก ---------- */
+  const ackButton = (s, attr) => s.ackAt ? '<button class="b g">รับทราบแล้ว</button>' : s.ackOpen ? `<button class="b d" ${attr}>รับทราบ</button>` : '<span class="muted">รับทราบได้หลังไลน์แจ้งเตือน</span>';
   const shiftItem = (s, right = '') => `<div class="item"><span>${chip(s)} <b>${DOW[dow(s.date)]} ${thShort(s.date)}</b> <span class="muted">${slot(s).start}-${slot(s).end}</span></span>${right}</div>`;
   function home(el) {
     const live = S.shifts.filter(published);
@@ -259,10 +290,10 @@ const App = (() => {
     const today = live.filter(s => s.date === S.today).sort(byTime);
     const inbox = S.trades.filter(t => t.status === 'pending' && t.toUid === S.me.id).length;
     const waiting = boss() ? S.periods.filter(p => p.status === 'pending') : [];
-    el.innerHTML = `<div class="card hero"><img src="img/lemon12.png" alt=""><div><h2>สวัสดีคร้าบ ${esc(S.me.name)}</h2><div class="muted">${thDate(S.today)}</div></div></div>
+    el.innerHTML = `<div class="card hero"><img src="img/lemon12.png" alt=""><div><h2 class="hello">สวัสดีคร้าบ<br><span>${esc(S.me.name)}</span></h2><div class="muted">${thDate(S.today)}</div></div></div>
       ${inbox ? `<div class="card item"><b>มีคำขอซื้อ/ขาย/แลกเวรรอคุณ ${inbox} รายการ</b><button class="b p" data-go="trade">ดูคำขอ</button></div>` : ''}
       ${waiting.map(p => `<div class="card item"><b>ตาราง${p.key.startsWith('rider') ? 'เวรไรเดอร์' : 'เวร'} ${thMonth(p.key.split('|')[1])} รออนุมัติ</b><button class="b p" data-review="${p.key}">ตรวจและอนุมัติ</button></div>`).join('')}
-      <div class="grid2"><div class="card"><h3>เวรถัดไปของฉัน</h3><div class="list">${next.map(s => shiftItem(s, s.ackAt ? '<button class="b g">รับทราบแล้ว</button>' : `<button class="b d" data-ack="${s.id}">รับทราบ</button>`)).join('') || '<span class="muted">ไม่มีเวรเร็ว ๆ นี้ พักผ่อนได้คร้าบ</span>'}</div></div>
+      <div class="grid2"><div class="card"><h3>เวรถัดไปของฉัน</h3><div class="list">${next.map(s => shiftItem(s, ackButton(s, `data-ack="${s.id}"`))).join('') || '<span class="muted">ไม่มีเวรเร็ว ๆ นี้ พักผ่อนได้คร้าบ</span>'}</div></div>
       <div class="card"><h3>ผู้ขึ้นเวรวันนี้</h3><div class="list">${today.map(s => `<div class="item"><span>${chip(s)} ${esc(user(s.uid).name)}</span><span>${user(s.uid).phone ? `<a class="b" href="tel:${esc(user(s.uid).phone)}">📞 ${esc(user(s.uid).phone)}</a>` : ''} <span class="badge ${s.inAt ? 'approved' : ''}">${s.inAt ? 'เข้าแล้ว ' + s.inAt.slice(11, 16) : 'ไม่ได้เช็กอิน'}</span></span></div>`).join('') || '<span class="muted">ยังไม่มีเวรวันนี้</span>'}</div></div></div>`;
     $$('[data-ack]', el).forEach(b => b.onclick = () => act('ack', { ids: [b.dataset.ack] }, 'รับทราบแล้วคร้าบ'));
     $$('[data-review]', el).forEach(b => b.onclick = async () => { const [t, m] = b.dataset.review.split('|'); ui.type = t; ui.month = m; page = 'arrange'; await load(); });
@@ -272,10 +303,11 @@ const App = (() => {
     const ids = (params.get('ids') || '').split(',');
     const list = S.shifts.filter(s => ids.includes(s.id) && s.uid === S.me.id).sort(byTime);
     const done = list.length && list.every(s => s.ackAt);
+    const ready = list.filter(s => !s.ackAt && s.ackOpen);
     el.innerHTML = `<div class="card login"><img src="img/lemon${done ? '09' : '11'}.png" width="150" alt=""><h2>${done ? 'รับทราบเรียบร้อยคร้าบ' : 'อย่าลืมเวรนะคร้าบ...'}</h2>
       <div class="list">${list.map(s => shiftItem(s)).join('') || 'ไม่พบเวรนี้ (อาจมีการเปลี่ยนผู้ขึ้นเวรแล้ว)'}</div><p>
-      ${done ? '<button class="b g big">รับทราบแล้ว</button>' : list.length ? '<button class="b p big" id="ok">✓ รับทราบ</button>' : ''}</p><button class="b" data-go="home">ไปหน้าหลัก</button></div>`;
-    if ($('#ok')) $('#ok').onclick = () => act('ack', { ids: list.map(s => s.id) }, 'ขอบคุณคร้าบ');
+      ${done ? '<button class="b g big">รับทราบแล้ว</button>' : ready.length ? '<button class="b p big" id="ok">✓ รับทราบ</button>' : list.length ? '<span class="muted">กดรับทราบได้หลังไลน์แจ้งเตือนแล้ว</span>' : ''}</p><button class="b" data-go="home">ไปหน้าหลัก</button></div>`;
+    if ($('#ok')) $('#ok').onclick = () => act('ack', { ids: ready.map(s => s.id) }, 'ขอบคุณคร้าบ');
   }
 
   /* ---------- เวรของฉัน ---------- */
@@ -284,7 +316,7 @@ const App = (() => {
     const total = list.reduce((a, s) => a + rate(S.me, s) * mult(s), 0);
     const hours = list.reduce((a, s) => a + slot(s).hours, 0);
     const moved = { in: {}, out: {} };
-    S.trades.filter(t => t.status === 'accepted').forEach(t => {
+    S.trades.filter(t => t.status === 'accepted' && t.kind !== 'swap').forEach(t => {
       const give = t.kind === 'buy' ? t.toUid : t.fromUid, take = t.kind === 'buy' ? t.fromUid : t.toUid;
       [[t.shiftId, give, take], [t.shiftId2, take, give]].forEach(([id, from, to]) => {
         const s = id && S.shifts.find(x => x.id === id);
@@ -300,7 +332,7 @@ const App = (() => {
     el.innerHTML = `<div class="row between"><h2>เวรของฉัน</h2>${monthPicker()}</div>
       <div class="row" style="margin-bottom:12px"><div class="stat">เวรทั้งหมด<b>${list.length}</b></div><div class="stat">ชั่วโมง<b>${hours}</b></div><div class="stat">ค่า OT (บาท)<b>${money(total)}</b></div></div>
       <div class="card"><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center">${DOW.map(d => `<b>${d}</b>`).join('')}${cal}</div></div>
-      <div class="grid2"><div class="card"><h3>รับซื้อ/รับแลกเวรจาก</h3>${summary(moved.in)}</div><div class="card"><h3>ขาย/แลกเวรให้</h3>${summary(moved.out)}</div></div>`;
+      <div class="grid2"><div class="card"><h3>รับซื้อเวรจาก</h3>${summary(moved.in)}</div><div class="card"><h3>ขายเวรให้</h3>${summary(moved.out)}</div></div>`;
     bindMonth(el); bindChips(el, list);
   }
 
@@ -325,10 +357,12 @@ const App = (() => {
   function trade(el) {
     const sorted = S.trades.slice().sort((a, b) => b.ts.localeCompare(a.ts));
     const inbox = sorted.filter(t => t.status === 'pending' && t.toUid === S.me.id);
-    const rest = sorted.filter(t => !inbox.includes(t)).slice(0, 30);
+    const own = t => t.fromUid === S.me.id || t.toUid === S.me.id;
+    const rest = sorted.filter(t => !inbox.includes(t) && (ui.history === 'all' && boss() ? true : own(t))).slice(0, 30);
     el.innerHTML = `<div class="row between"><h2>ซื้อ ขาย แลกเวร</h2><div class="row"><button class="b p" data-new="sell">ขายเวร</button><button class="b p" data-new="buy">ซื้อเวร</button><button class="b p" data-new="swap">แลกเวร</button></div></div>
       <h3>รอคุณตอบ</h3>${inbox.map(tradeCard).join('') || '<div class="card center"><img src="img/lemon08.png" width="110" alt=""><p class="muted">ไม่มีคำขอใหม่</p></div>'}
-      <h3>รายการของฉันและประวัติ</h3>${rest.map(tradeCard).join('') || '<p class="muted">ยังไม่มีรายการ</p>'}`;
+      <div class="row between"><h3>${ui.history === 'all' && boss() ? 'ประวัติของทุกคน' : 'รายการของฉันและประวัติ'}</h3>${boss() ? seg('history', [['mine', 'ของฉัน'], ['all', 'ทุกคน']]) : ''}</div>${rest.map(tradeCard).join('') || '<p class="muted">ยังไม่มีรายการ</p>'}`;
+    bindSeg(el);
     $$('[data-new]', el).forEach(b => b.onclick = () => tradeForm({ kind: b.dataset.new }));
     $$('[data-t]', el).forEach(b => b.onclick = () => { if (b.dataset.a !== 'accept' || confirm('ยืนยันยินยอมตามคำขอนี้')) act('respondTrade', { id: b.dataset.t, action: b.dataset.a }, 'บันทึกแล้ว'); });
   }
@@ -341,14 +375,14 @@ const App = (() => {
     const draw = () => {
       const myShifts = usable.filter(s => s.uid === S.me.id);
       const peers = S.users.filter(u => u.active && u.id !== S.me.id).sort((a, b) => a.order - b.order);
-      const same = s => !s || s.type === 'rider' || S.config.general.allowCrossGroup ? peers : peers.filter(u => u.group === s.group);
-      const mineSel = usable.find(s => s.id === f.shiftId);
+      // เภสัชกรแลกกับเภสัชกร / เจ้าพนักงานและลูกจ้างแลกกันได้
+      const same = () => peers.filter(u => (u.group === 'pharm') === (S.me.group === 'pharm'));
       const theirs = usable.filter(s => s.uid === f.toUid);
       const sel = (name, title, html) => `<label class="f">${title}<select name="${name}">${html}</select></label>`;
       let h = '';
-      if (f.kind === 'sell') h = sel('shiftId', 'เวรของฉันที่จะขาย', opts(myShifts, f.shiftId, label)) + sel('toUid', 'ขายให้', opts(same(mineSel), f.toUid, u => u.name));
-      if (f.kind === 'buy') h = sel('toUid', 'ซื้อจาก', opts(same(null), f.toUid, u => u.name)) + sel('shiftId', 'เวรที่จะขอซื้อ', opts(theirs, f.shiftId, label));
-      if (f.kind === 'swap') h = sel('shiftId', 'เวรของฉัน', opts(myShifts, f.shiftId, label)) + sel('toUid', 'แลกกับ', opts(same(mineSel), f.toUid, u => u.name)) + sel('shiftId2', 'เวรของเขา', opts(theirs, f.shiftId2, label));
+      if (f.kind === 'sell') h = sel('shiftId', 'เวรของฉันที่จะขาย', opts(myShifts, f.shiftId, label)) + sel('toUid', 'ขายให้', opts(same(), f.toUid, u => u.name));
+      if (f.kind === 'buy') h = sel('toUid', 'ซื้อจาก', opts(same(), f.toUid, u => u.name)) + sel('shiftId', 'เวรที่จะขอซื้อ', opts(theirs, f.shiftId, label));
+      if (f.kind === 'swap') h = sel('shiftId', 'เวรของฉัน', opts(myShifts, f.shiftId, label)) + sel('toUid', 'แลกกับ', opts(same(), f.toUid, u => u.name)) + sel('shiftId2', 'เวรของเขา', opts(theirs, f.shiftId2, label));
       $('#tf', box).innerHTML = h + miniGrid(usable, [f.shiftId, f.shiftId2].filter(Boolean)) + `<label class="f">หมายเหตุ<input name="note" value="${esc(f.note)}"></label><button class="b p big" id="send">ส่งคำขอ</button><p class="muted">เวรจะเปลี่ยนเมื่ออีกฝ่ายกดยินยอม</p>`;
       $$('[name]', box).forEach(i => i.onchange = () => { f[i.name] = i.value; if (i.name === 'toUid') { if (f.kind === 'buy') f.shiftId = ''; else f.shiftId2 = ''; } if (i.name !== 'note') draw(); });
       $('#send', box).onclick = () => {
@@ -380,8 +414,8 @@ const App = (() => {
     el.innerHTML = `<h2>เช็กอินเข้าเวร</h2>
       <div class="card center">${open.length ? open.map(s => `<p>${chip(s)} ${thDate(s.date)} ${slot(s).start}-${slot(s).end} น.</p>${s.inAt ? `<button class="b g big">เช็กอินแล้ว ${s.inAt.slice(11, 16)} น.</button>` : `<button class="b p big" data-in="${s.id}">📍 เช็กอินเข้าเวร ${esc(s.code)}</button>`}`).join('')
         : `<img src="img/lemon17.png" width="120" alt=""><p>ตอนนี้ยังไม่มีเวรที่เช็กอินได้<br><span class="muted">เปิดให้เช็กอิน ${c.beforeMin} นาทีก่อนเข้าเวร</span></p>`}
-        <p class="muted">ต้องอยู่ห่างจากห้องยาไม่เกิน ${c.radius} เมตร</p></div>
-      <div class="card"><div class="row between"><h3>การเช็กอินของทุกคน</h3><input type="date" id="day" value="${ui.day}"></div>
+        <p class="muted">เวรปกติเช็กอินที่ห้องยา (ไม่เกิน ${c.radius} ม.) • เวรไรเดอร์เช็กอินที่จุดของไรเดอร์ (ไม่เกิน ${c.riderRadius || c.radius} ม.)</p></div>
+      <div class="card"><div class="row between"><h3>การเช็กอินของทุกคน</h3>${dmy('id="day"', ui.day)}</div>
       <div class="list">${day.map(s => `<div class="item"><span>${chip(s)} ${esc(user(s.uid).name)}</span><span class="badge ${s.inAt ? 'approved' : ''}">${s.inAt ? `เช็กอิน ${s.inAt.slice(11, 16)} น. (${s.inDist} ม.)` : 'ไม่ได้เช็กอิน'}</span></div>`).join('') || '<span class="muted">ไม่มีเวรในวันนี้</span>'}</div></div>`;
     $('#day').onchange = async e => { ui.day = e.target.value; if (ui.day.slice(0, 7) !== ui.month) { ui.month = ui.day.slice(0, 7); await load(); } else render(); };
     $$('[data-in]', el).forEach(b => b.onclick = async () => {
@@ -403,7 +437,7 @@ const App = (() => {
     const hol = S.config.holidays.filter(h => h.date >= days[0] && h.date <= ui.end);
     el.innerHTML = `<div class="row between"><h2>จัดตารางเวร</h2>${monthPicker()}</div>
       <div class="row" style="margin-bottom:8px">${seg('type', [['normal', 'เวรปกติ'], ['rider', 'ไรเดอร์']])}<span class="badge ${p.status}">${PST[p.status]}${p.status === 'approved' ? (locked ? ' 🔒' : ' (ปลดล็อกอยู่)') : ''}</span>
-        ${type === 'normal' ? `<label>จัดถึงวันที่ <input type="date" id="end" value="${ui.end}" min="${lastDay(ui.month)}" max="${addMonth(ui.month, 1)}-15" ${locked ? 'disabled' : ''}></label>` : ''}</div>
+        ${type === 'normal' ? `<label>จัดถึงวันที่ ${dmy(`id="end" min="${lastDay(ui.month)}" max="${addMonth(ui.month, 1)}-15" ${locked ? 'disabled' : ''}`, ui.end)}</label>` : ''}</div>
       <div class="row" style="margin-bottom:8px">
         ${locked ? '' : `${type === 'normal' ? '<button class="b d" id="auto">⚡ จัดอัตโนมัติ</button>' : ''}<button class="b r" id="clear">ล้างตาราง</button>`}
         <button class="b" id="hol">วันหยุดพิเศษ (${hol.length})</button><button class="b" id="people">ลำดับและเงื่อนไขผู้ขึ้นเวร</button><button class="b" id="btnprint">🖨 พิมพ์ / PDF</button>
@@ -516,7 +550,7 @@ const App = (() => {
   function holidayModal() {
     const list = S.config.holidays.slice().sort((a, b) => a.date.localeCompare(b.date));
     const box = modal(`<h3>วันหยุดพิเศษ / นักขัตฤกษ์</h3><div class="list">${list.filter(h => h.date >= ui.month + '-01').slice(0, 30).map(h => `<div class="item">${thDate(h.date)} — ${esc(h.name)}<button class="b r" data-del="${h.date}">ลบ</button></div>`).join('') || '<span class="muted">ยังไม่มี</span>'}</div>
-      <div class="row" style="margin-top:10px"><input type="date" id="hd" value="${ui.month}-01"><input id="hn" placeholder="ชื่อวันหยุด"><button class="b p" id="ha">เพิ่ม</button></div>`);
+      <div class="row" style="margin-top:10px">${dmy('id="hd"', ui.month + '-01')}<input id="hn" placeholder="ชื่อวันหยุด"><button class="b p" id="ha">เพิ่ม</button></div>`);
     const save = value => act('saveConfig', { key: 'holidays', value }, 'บันทึกวันหยุดแล้ว').then(holidayModal);
     $('#ha', box).onclick = () => { const date = $('#hd', box).value; if (date) save(S.config.holidays.filter(h => h.date !== date).concat({ date, name: $('#hn', box).value || 'วันหยุดพิเศษ' })); };
     $$('[data-del]', box).forEach(b => b.onclick = () => save(S.config.holidays.filter(h => h.date !== b.dataset.del)));
@@ -524,13 +558,14 @@ const App = (() => {
   function peopleModal() {
     const codes = [...new Set(S.config.slots.filter(x => x.group !== 'any').map(x => x.code))].concat('ร');
     const list = S.users.filter(u => u.active).sort((a, b) => ['pharm', 'tech', 'staff'].indexOf(a.group) - ['pharm', 'tech', 'staff'].indexOf(b.group) || a.order - b.order);
-    const box = modal(`<h3>ลำดับและเงื่อนไขผู้ขึ้นเวร</h3><p class="muted">ติ๊ก "ขึ้นเวร" และเลือกเวรที่รับได้ (ไม่เลือกเลย = ได้ทุกเวรของกลุ่ม)</p><div class="list">${list.map(u => `<div class="item" data-u="${u.id}"><span><button class="b" data-mv="-1">▲</button> <button class="b" data-mv="1">▼</button> ${esc(u.name)} <small class="muted">${GROUPS[u.group]}</small></span>
-      <span class="row"><label><input type="checkbox" data-can ${u.canShift ? 'checked' : ''}> ขึ้นเวร</label>${codes.filter(c => c === 'ร' || S.config.slots.some(x => x.code === c && x.group === u.group)).map(c => `<label><input type="checkbox" data-code="${c}" ${u.allow && u.allow.split(',').includes(c) ? 'checked' : ''}>${c}</label>`).join('')}</span></div>`).join('')}</div>`);
+    const box = modal(`<h3>ลำดับและเงื่อนไขผู้ขึ้นเวร</h3><p class="muted">ติ๊ก "ขึ้นเวร" และเลือกเวรที่รับได้ (ไม่เลือกเลย = ได้ทุกเวรของกลุ่ม)<br>สัดส่วน "อัตโนมัติ": คนที่รับได้ไม่ครบทุกเวรจะได้ตามคิวของเวรที่รับได้ ไม่เกลี่ยให้เท่าคนอื่น</p><div class="list">${list.map(u => `<div class="item" data-u="${u.id}"><span><button class="b" data-mv="-1">▲</button> <button class="b" data-mv="1">▼</button> ${esc(u.name)} <small class="muted">${GROUPS[u.group]}</small></span>
+      <span class="row"><label><input type="checkbox" data-can ${u.canShift ? 'checked' : ''}> ขึ้นเวร</label>${codes.filter(c => c === 'ร' || S.config.slots.some(x => x.code === c && x.group === u.group)).map(c => `<label><input type="checkbox" data-code="${c}" ${u.allow && u.allow.split(',').includes(c) ? 'checked' : ''}>${c}</label>`).join('')}<label>สัดส่วน <select data-quota>${[['', 'อัตโนมัติ'], ['100', '100%'], ['75', '75%'], ['50', '50%'], ['25', '25%']].map(([v, t]) => `<option value="${v}" ${String(u.quota || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></span></div>`).join('')}</div>`);
     $$('[data-u]', box).forEach(row => {
       const u = user(row.dataset.u);
-      $$('input', row).forEach(i => i.onchange = async () => {
+      $$('input,select', row).forEach(i => i.onchange = async () => {
         u.canShift = $('[data-can]', row).checked; u.allow = $$('[data-code]:checked', row).map(x => x.dataset.code).join(',');
-        try { await api('saveShiftRules', { uid: u.id, canShift: u.canShift, allow: u.allow }, true); toast('บันทึกแล้ว'); } catch (e) { toast(e.message, true); }
+        u.quota = $('[data-quota]', row).value;
+        try { await api('saveShiftRules', { uid: u.id, canShift: u.canShift, allow: u.allow, quota: u.quota }, true); toast('บันทึกแล้ว'); } catch (e) { toast(e.message, true); }
       });
       $$('[data-mv]', row).forEach(b => b.onclick = async () => {
         const same = list.filter(x => x.group === u.group), i = same.indexOf(u), j = i + +b.dataset.mv;
@@ -552,8 +587,9 @@ const App = (() => {
       <div class="card">${S.today > lastDay(ui.month) ? (unlocked ? '⚠️ มีตารางที่ยังปลดล็อกอยู่' : '🔒 เดือนนี้ปิดแล้ว ใช้ตารางปัจจุบัน ณ สิ้นเดือน') : '⚠️ เดือนนี้ยังไม่สิ้นสุด ตัวเลขอาจเปลี่ยนได้'}
       <br>เวรที่อนุมัติแล้ว ${list.length} เวร • เวรค่าแรงพิเศษ ${special.length} เวร</div>
       ${block(1, special.length ? 'ชุดที่ 1 — ค่าแรงปกติ (1 เท่า)' : 'เอกสารประจำเดือน')}${special.length ? block(2, 'ชุดที่ 2 — ส่วนค่าแรงที่เพิ่ม') : ''}
-      <p class="muted">กดแล้วเลือกปลายทางเป็น "บันทึกเป็น PDF" และตั้งขอบกระดาษเป็น "ค่าเริ่มต้น"</p>`;
-    bindMonth(el);
+      <p class="muted">กดแล้วเลือกปลายทางเป็น "บันทึกเป็น PDF" ขนาดกระดาษตามที่ระบุ และสเกล 100%</p>
+      <div class="card"><h3>วันค่าแรงพิเศษ (ปีใหม่ สงกรานต์)</h3><p class="muted">รหัสเวร * = ทุกเวรในวันนั้น</p><div id="m"></div></div>`;
+    bindMonth(el); multiplierEditor($('#m', el));
     $$('[data-p]', el).forEach(b => b.onclick = () => Print[b.dataset.p](ui.month, +b.dataset.s));
   }
 
@@ -574,32 +610,39 @@ const App = (() => {
     };
     $('#sp').onclick = () => { const d = formData($('#pf')); delete d.undefined; act('saveAccount', { phone: d.phone, salary: d.salary, signature }, 'บันทึกแล้ว'); };
     $('#cp').onclick = () => { const d = formData($('#pw')); if (d.password !== d.confirm) return toast('รหัสใหม่ไม่ตรงกัน', true); act('changePassword', d, 'เปลี่ยนรหัสผ่านแล้ว'); };
-    if ($('#bind')) $('#bind').onclick = () => idToken ? act('bindLine', { idToken }, 'ผูกบัญชีแล้ว') : liff.login({ redirectUri: location.href });
+    if ($('#bind')) $('#bind').onclick = () => idToken ? act('bindLine', { idToken }, 'ผูกบัญชีแล้ว') : lineLogin();
     if ($('#unbind')) $('#unbind').onclick = () => { if (confirm('ยกเลิกการผูก LINE')) act('unbindLine', {}, 'ยกเลิกแล้ว'); };
-    $('#out').onclick = async () => { try { await api('logout'); } catch (e) {} token = null; store.set('token', null); idToken = null; loginPage(); };
+    $('#out').onclick = async () => { try { await api('logout'); } catch (e) {} token = null; store.set('token', null); store.set('linelogin', null); idToken = null; Object.assign(ui, { mode: 'compact', history: 'mine', day: '', draft: null, dirty: false }); page = 'home'; loginPage(); };
   }
 
   /* ---------- ตั้งค่า ---------- */
+  const select = (name, map, v) => `<select name="${name}">${Object.entries(map).map(([k, t]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  /* ตารางแก้ไขได้ เพิ่ม/ลบแถว */
+  function editor(host, cols, rows, blank, onSave) {
+    const draw = () => {
+      host.innerHTML = `<div class="scroll"><table class="t"><thead><tr>${cols.map(c => `<th>${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((r, i) => `<tr data-i="${i}">${cols.map(c => `<td>${c[2](r[c[0]], c[0])}</td>`).join('')}<td><button class="b r" data-x="${i}">ลบ</button></td></tr>`).join('')}</tbody></table></div><div class="row" style="margin-top:8px"><button class="b" data-add>+ เพิ่ม</button><button class="b p" data-save>บันทึก</button></div>`;
+      const read = () => $$('tr[data-i]', host).forEach(tr => Object.assign(rows[+tr.dataset.i], formData(tr)));
+      $('[data-add]', host).onclick = () => { read(); rows.push({ ...blank }); draw(); };
+      $$('[data-x]', host).forEach(b => b.onclick = () => { read(); rows.splice(+b.dataset.x, 1); draw(); });
+      $('[data-save]', host).onclick = () => { read(); onSave(rows); };
+    };
+    draw();
+  }
+  function multiplierEditor(host) {
+    const codes = { '*': 'ทุกเวร', ...Object.fromEntries(S.config.slots.map(x => [x.code, x.code])) };
+    editor(host, [['date', 'วันที่', (v, n) => dmy(`name="${n}"`, v)], ['code', 'เวร', v => select('code', codes, v)], ['mult', 'กี่เท่า', v => select('mult', { '1.5': '1.5', '2': '2', '2.5': '2.5', '3': '3' }, v)]],
+      S.config.multipliers.map(x => ({ ...x })), { date: '', code: '*', mult: '2' }, rows => act('saveConfig', { key: 'multipliers', value: rows.filter(r => r.date) }, 'บันทึกแล้ว'));
+  }
+
   function settings(el) {
     const tabs = [['users', 'ผู้ใช้งาน'], ['slots', 'เวรและจำนวนคน'], ['rates', 'ค่าเวร / ค่าแรงพิเศษ'], ['signers', 'ผู้ลงนาม'], ['notify', 'แจ้งเตือน'], ['checkin', 'เช็กอิน'], ['line', 'เชื่อมต่อ LINE']];
     el.innerHTML = `<h2>ตั้งค่า</h2><div class="row" style="margin-bottom:10px">${seg('tab', tabs)}</div><div id="tabbody"></div>`;
     bindSeg(el);
     const body = $('#tabbody'), cfg = JSON.parse(JSON.stringify(S.config));
     const save = (key, value) => act('saveConfig', { key, value }, 'บันทึกแล้ว');
-    const sel = (name, map, v) => `<select name="${name}">${Object.entries(map).map(([k, t]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+    const sel = select;
     const inp = (name, v, type = 'text', w = '') => `<input name="${name}" type="${type}" value="${esc(v)}" ${w ? `style="width:${w}"` : ''}>`;
     const chk = (name, v, label) => `<label><input type="checkbox" name="${name}" ${v ? 'checked' : ''}> ${label}</label>`;
-    /* ตารางแก้ไขได้ เพิ่ม/ลบแถว */
-    const editor = (host, cols, rows, blank, onSave) => {
-      const draw = () => {
-        host.innerHTML = `<div class="scroll"><table class="t"><thead><tr>${cols.map(c => `<th>${c[1]}</th>`).join('')}<th></th></tr></thead><tbody>${rows.map((r, i) => `<tr data-i="${i}">${cols.map(c => `<td>${c[2](r[c[0]], c[0])}</td>`).join('')}<td><button class="b r" data-x="${i}">ลบ</button></td></tr>`).join('')}</tbody></table></div><div class="row" style="margin-top:8px"><button class="b" data-add>+ เพิ่ม</button><button class="b p" data-save>บันทึก</button></div>`;
-        const read = () => $$('tr[data-i]', host).forEach(tr => Object.assign(rows[+tr.dataset.i], formData(tr)));
-        $('[data-add]', host).onclick = () => { read(); rows.push({ ...blank }); draw(); };
-        $$('[data-x]', host).forEach(b => b.onclick = () => { read(); rows.splice(+b.dataset.x, 1); draw(); });
-        $('[data-save]', host).onclick = () => { read(); onSave(rows); };
-      };
-      draw();
-    };
     ({
       users() {
         const list = S.users.slice().sort((a, b) => a.order - b.order);
@@ -626,16 +669,14 @@ const App = (() => {
             if (!ok) return toast('กรอกรหัสเวรและเวลาแบบ 16:00 ให้ครบ', true);
             save('slots', rows.map(r => ({ ...r, code: r.code.trim(), wd: +r.wd, we: +r.we, hol: +r.hol, hours: +r.hours })));
           });
-        $('#g').innerHTML = `${chk('allowCrossGroup', cfg.general.allowCrossGroup, 'อนุญาตให้ซื้อขายแลกเวรข้ามตำแหน่ง')}<br>${chk('schedulerOT', cfg.general.schedulerOT, 'ให้ผู้จัดเวรพิมพ์เอกสารเบิก OT ได้ (จะเห็นเงินเดือนทุกคน)')}<p><button class="b p" id="sg">บันทึก</button></p>`;
+        $('#g').innerHTML = `${chk('schedulerOT', cfg.general.schedulerOT, 'ให้ผู้จัดเวรพิมพ์เอกสารเบิก OT ได้ (จะเห็นเงินเดือนทุกคน)')}<p><button class="b p" id="sg">บันทึก</button></p>`;
         $('#sg').onclick = () => save('general', formData($('#g')));
       },
       rates() {
         body.innerHTML = `<div class="card" id="r"><h3>ค่าเวรต่อเวร (บาท)</h3><table class="t"><thead><tr><th>ตำแหน่ง</th><th>เวรปกติ 8 ชม.</th><th>ไรเดอร์ 4 ชม.</th></tr></thead><tbody>${Object.entries(CLASSES).map(([k, t]) => `<tr><td>${t}</td><td>${inp(k + '_full', cfg.rates[k].full, 'number', '100px')}</td><td>${inp(k + '_rider', cfg.rates[k].rider, 'number', '100px')}</td></tr>`).join('')}</tbody></table><p><button class="b p" id="sr">บันทึก</button></p></div>
           <div class="card"><h3>วันค่าแรงพิเศษ (ปีใหม่ สงกรานต์)</h3><p class="muted">รหัสเวร * = ทุกเวรในวันนั้น</p><div id="m"></div></div>`;
         $('#sr').onclick = () => { const d = formData($('#r')); save('rates', Object.fromEntries(Object.keys(CLASSES).map(k => [k, { full: +d[k + '_full'], rider: +d[k + '_rider'] }]))); };
-        const codes = { '*': 'ทุกเวร', ...Object.fromEntries(cfg.slots.map(x => [x.code, x.code])) };
-        editor($('#m'), [['date', 'วันที่', (v, n) => inp(n, v, 'date')], ['code', 'เวร', v => sel('code', codes, v)], ['mult', 'กี่เท่า', v => sel('mult', { '1.5': '1.5', '2': '2', '2.5': '2.5', '3': '3' }, v)]],
-          cfg.multipliers, { date: '', code: '*', mult: '2' }, rows => save('multipliers', rows.filter(r => r.date)));
+        multiplierEditor($('#m'));
       },
       signers() {
         const forms = { sched: 'ตารางเวรปกติ', schedR: 'ตารางเวรไรเดอร์', sumN: 'ใบสรุปส่งการเงิน (ปกติ)', sumR: 'ใบสรุปส่งการเงิน (ไรเดอร์)', pay: 'ใบเบิกเงิน OT', person: 'ใบสรุปรายบุคคล' };
@@ -655,10 +696,12 @@ const App = (() => {
       },
       checkin() {
         const c = cfg.checkin;
-        body.innerHTML = `<div class="card" id="c"><h3>จุดเช็กอิน (ห้องยา)</h3><label class="f">ละติจูด${inp('lat', c.lat)}</label><label class="f">ลองจิจูด${inp('lng', c.lng)}</label><label class="f">รัศมี (เมตร)${inp('radius', c.radius, 'number')}</label><label class="f">เปิดให้เช็กอินก่อนเวลา (นาที)${inp('beforeMin', c.beforeMin, 'number')}</label>
-          <div class="row"><button class="b" id="here">📍 ใช้ตำแหน่งที่ยืนอยู่ตอนนี้</button><button class="b p" id="sc">บันทึก</button>${c.lat ? `<a class="b" target="_blank" href="https://maps.google.com/?q=${encodeURIComponent(c.lat + ',' + c.lng)}">ดูบนแผนที่</a>` : ''}</div></div>`;
-        $('#here').onclick = async () => { try { const p = await position(); $('[name=lat]').value = p.latitude.toFixed(6); $('[name=lng]').value = p.longitude.toFixed(6); toast('ความแม่นยำ ±' + Math.round(p.accuracy) + ' ม. แล้วกดบันทึก'); } catch (e) { toast(e.message, true); } };
-        $('#sc').onclick = () => { const d = formData($('#c')); save('checkin', { lat: d.lat.trim(), lng: d.lng.trim(), radius: +d.radius, beforeMin: +d.beforeMin }); };
+        body.innerHTML = `<div class="card" id="c"><h3>จุดเช็กอินเวรปกติ (ห้องยา)</h3><label class="f">ละติจูด${inp('lat', c.lat)}</label><label class="f">ลองจิจูด${inp('lng', c.lng)}</label><label class="f">รัศมี (เมตร)${inp('radius', c.radius, 'number')}</label><label class="f">เปิดให้เช็กอินก่อนเวลา (นาที)${inp('beforeMin', c.beforeMin, 'number')}</label>
+          <div class="row"><button class="b" data-here="">📍 ใช้ตำแหน่งที่ยืนอยู่ (ห้องยา)</button></div>
+          <h3 style="margin-top:14px">จุดเช็กอินเวรไรเดอร์ (คนละห้อง)</h3><label class="f">ละติจูด${inp('riderLat', c.riderLat || '')}</label><label class="f">ลองจิจูด${inp('riderLng', c.riderLng || '')}</label><label class="f">รัศมี (เมตร)${inp('riderRadius', c.riderRadius || 50, 'number')}</label>
+          <div class="row"><button class="b" data-here="rider">📍 ใช้ตำแหน่งที่ยืนอยู่ (จุดไรเดอร์)</button><button class="b p" id="sc">บันทึก</button>${c.lat ? `<a class="b" target="_blank" href="https://maps.google.com/?q=${encodeURIComponent(c.lat + ',' + c.lng)}">ดูบนแผนที่</a>` : ''}</div></div>`;
+        $$('[data-here]', body).forEach(b => b.onclick = async () => { try { const p = await position(); $(`[name=${b.dataset.here ? 'riderLat' : 'lat'}]`).value = p.latitude.toFixed(6); $(`[name=${b.dataset.here ? 'riderLng' : 'lng'}]`).value = p.longitude.toFixed(6); toast('ความแม่นยำ ±' + Math.round(p.accuracy) + ' ม. แล้วกดบันทึก'); } catch (e) { toast(e.message, true); } });
+        $('#sc').onclick = () => { const d = formData($('#c')); save('checkin', { lat: d.lat.trim(), lng: d.lng.trim(), radius: +d.radius, beforeMin: +d.beforeMin, riderLat: d.riderLat.trim(), riderLng: d.riderLng.trim(), riderRadius: +d.riderRadius }); };
       },
       line() {
         if (S.me.role !== 'admin') { body.innerHTML = '<div class="card">เฉพาะแอดมิน</div>'; return; }
@@ -673,5 +716,5 @@ const App = (() => {
     })[ui.tab in { users: 1, slots: 1, rates: 1, signers: 1, notify: 1, checkin: 1, line: 1 } ? ui.tab : 'users']();
   }
 
-  return { start, get S() { return S; }, ui, util: { esc, thMonth, thDate, thShort, slot, mult, rate, money, user, period, isOff, addMonth, lastDay, byTime, baselineShifts, modal, closeModal, toast, DOW, MONTHS } };
+  return { start, get S() { return S; }, ui, util: { dmy, esc, thMonth, thDate, thShort, slot, mult, rate, money, user, period, isOff, addMonth, lastDay, byTime, baselineShifts, modal, closeModal, toast, DOW, MONTHS } };
 })();
