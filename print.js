@@ -25,32 +25,6 @@ const Print = (() => {
     return (baht ? read(baht) : 'ศูนย์') + 'บาท' + (st ? read(st) + 'สตางค์' : 'ถ้วน');
   }
 
-  const loadScript = src => new Promise((ok, no) => {
-    if (document.querySelector(`script[src="${src}"]`)) return ok();
-    const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('โหลดตัวสร้าง PDF ไม่ได้ (' + src + ')')); }; document.head.appendChild(s);
-  });
-
-  /** สร้างไฟล์ PDF เอง จึงไม่มีหัว/ท้ายกระดาษของเบราว์เซอร์ */
-  async function savePdf(size, name) {
-    const box = document.getElementById('print');
-    const [w, h] = size === 'A4 landscape' ? [297, 210] : size === 'A4 portrait' ? [210, 297] : size.split(' ').map(parseFloat);
-    const busy = document.getElementById('busy'); busy.hidden = false;
-    try {
-      await loadScript('lib/html2canvas-pro.min.js'); await loadScript('lib/jspdf.umd.min.js');
-      box.classList.add('render'); box.style.width = w + 'mm';
-      const pages = [...box.querySelectorAll('.page')];
-      const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: [w, h], orientation: w > h ? 'l' : 'p', compress: true });
-      for (let i = 0; i < pages.length; i++) {
-        const canvas = await window.html2canvas(pages[i], { scale: 2.2, backgroundColor: '#ffffff', logging: false, windowWidth: 1600 });
-        const ch = canvas.height * w / canvas.width, fit = Math.min(1, h / ch);
-        if (i) pdf.addPage([w, h], w > h ? 'l' : 'p');
-        pdf.addImage(canvas.toDataURL('image/jpeg', .92), 'JPEG', (w - w * fit) / 2, 0, w * fit, ch * fit, undefined, 'FAST');
-      }
-      pdf.save(name + '.pdf');
-    } catch (e) { U().toast('สร้าง PDF ไม่สำเร็จ: ' + e.message, true); }
-    finally { box.classList.remove('render'); box.style.width = ''; busy.hidden = true; }
-  }
-
   async function run(html, size, name) {
     if (window.liff && liff.isInClient && liff.isInClient()) {
       U().toast('การพิมพ์ต้องเปิดในเบราว์เซอร์ กำลังเปิดให้...');
@@ -64,9 +38,7 @@ const Print = (() => {
     await Promise.all([...document.querySelectorAll('#print img')].map(i => i.decode().catch(() => {})));
     document.title = name; // ใช้เป็นชื่อไฟล์ PDF
     window.addEventListener('afterprint', () => { document.title = 'PharmShift'; }, { once: true });
-    const m = U().modal(`<h3>${esc(name)}</h3><button class="b p big" id="pdf">ดาวน์โหลด PDF</button><p class="muted">ไฟล์ไม่มีวันเวลา เลขหน้า และลิงก์ ตอนสั่งพิมพ์จากไฟล์ให้เลือกขนาดกระดาษตามแบบฟอร์ม</p><button class="b big" id="prn">พิมพ์จากเบราว์เซอร์</button>`);
-    m.querySelector('#pdf').onclick = () => savePdf(size, name);
-    m.querySelector('#prn').onclick = () => window.print();
+    window.print();
   }
 
   /* ลายเซ็นอิเล็กทรอนิกส์: ใส่เมื่อชื่อผู้ลงนามตรงกับผู้อนุมัติ */
@@ -129,7 +101,6 @@ const Print = (() => {
       .map(s => ({ ...s, factor: set === 2 ? U().mult(s) - 1 : 1 }))
       .filter(s => s.factor > 0).map(s => ({ ...s, amount: U().rate(U().user(s.uid), s) * s.factor })).sort(U().byTime);
   }
-  const note = set => set === 2 ? ' (ค่าตอบแทนส่วนที่เพิ่มในวันค่าแรงพิเศษ)' : '';
   const approverOf = (ym, type) => U().period(type, ym).approvedBy;
 
   function summary(ym, set) {
@@ -138,7 +109,7 @@ const Print = (() => {
       const shifts = all.filter(s => s.type === type && U().user(s.uid).otGroup === g);
       if (!shifts.length) return;
       const days = Scheduler.dates(ym + '-01', U().lastDay(ym));
-      html += roster({ title: titleOf(type, ym) + note(set), sub: 'ของส่วนราชการ ' + HOSP, days, shifts, people: ordered(shifts.map(s => s.uid)), signers: S().config.signers[type === 'rider' ? 'sumR' : 'sumN'], approver: approverOf(ym, type) });
+      html += roster({ title: titleOf(type, ym), sub: 'ของส่วนราชการ ' + HOSP, days, shifts, people: ordered(shifts.map(s => s.uid)), signers: S().config.signers[type === 'rider' ? 'sumR' : 'sumN'], approver: approverOf(ym, type) });
     }));
     if (!html) return U().toast('ไม่มีเวรที่อนุมัติแล้วในเดือนนี้', true);
     run(html, 'A4 landscape', 'ใบสรุปตารางเวรส่งการเงิน ' + U().thMonth(ym));
@@ -181,7 +152,7 @@ const Print = (() => {
           ${days.map(d => `<td class="t ${U().isOff(d) ? 'off' : ''}">${cell(d)}</td>`).join('')}
           <td>${mine.length - off || ''}</td><td>${off || ''}</td><td>${mine.reduce((a, s) => a + U().slot(s).hours, 0) || ''}</td><td>${sum ? baht(sum) : '-'}</td><td></td><td>${sum ? '' : '-'}</td><td></td></tr>`;
       });
-      const head = `<div class="title">หลักฐานการจ่ายเงินตอบแทนนอกเวลาราชการ${note(set)}<br>ชื่อ ส่วนราชการ โรงพยาบาลพยัคฆภูมิพิสัย ประจำเดือน ${U().MONTHS[+ym.slice(5) - 1]} พ.ศ. ${+ym.slice(0, 4) + 543}<br>เบิกตามฎีกาที่..........................................ลงวันที่...........เดือน.....................................พ.ศ................</div>`;
+      const head = `<div class="title">หลักฐานการจ่ายเงินตอบแทนนอกเวลาราชการ<br>ชื่อ ส่วนราชการ โรงพยาบาลพยัคฆภูมิพิสัย ประจำเดือน ${U().MONTHS[+ym.slice(5) - 1]} พ.ศ. ${+ym.slice(0, 4) + 543}<br>เบิกตามฎีกาที่..........................................ลงวันที่...........เดือน.....................................พ.ศ................</div>`;
       const thead = `${cols([7, 53, 16, 18].concat(days.map(() => 167 / n), [11, 11, 11, 16, 13, 19, 16]))}
         <thead><tr><th rowspan="2">ที่</th><th rowspan="2">ชื่อ-สกุล</th><th rowspan="2">อัตรา<br>เงินเดือน</th><th rowspan="2">อัตรา<br>ค่า<br>ตอบแทน</th><th colspan="${n}">วันที่และเวลา(น.)ที่ปฏิบัติงานนอกเวลา</th><th colspan="3">รวมเวลาปฏิบัติงาน</th><th rowspan="2">จำนวน<br>เงิน</th><th rowspan="2">ว/ด/ป</th><th rowspan="2">ลายมือชื่อ<br>ผู้รับเงิน</th><th rowspan="2">หมายเหตุ</th></tr>
         <tr>${days.map(d => `<th class="${U().isOff(d) ? 'off' : ''}">${+d.slice(8)}</th>`).join('')}<th class="sm">วัน<br>ปกติ</th><th class="sm">วัน<br>หยุด</th><th class="sm">ชั่ว<br>โมง</th></tr></thead>`;

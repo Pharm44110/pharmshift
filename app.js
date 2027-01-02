@@ -608,13 +608,30 @@ const App = (() => {
   function seniorityDialog() {
     const groups = { gov: [], emp: [] };
     seniorityList().forEach(u => (groups[u.otGroup] || groups.emp).push(u));
-    const m = modal('<h3>ลำดับตามอายุงาน</h3><p class="muted">บนสุด = อายุงานมากที่สุด ใช้เรียงชื่อในใบเบิกเงิน OT เท่านั้น</p><div id="sl"></div><button class="b p big" id="ss">บันทึกลำดับ</button>');
+    const m = modal('<h3>ลำดับตามอายุงาน</h3><p class="muted">กดค้างที่ชื่อแล้วลากสลับลำดับ บนสุด = อายุงานมากที่สุด (ใช้ในใบเบิกเงิน OT เท่านั้น)</p><div id="sl"></div><button class="b p big" id="ss">บันทึกลำดับ</button>');
     const draw = () => {
-      $('#sl', m).innerHTML = [['gov', 'ข้าราชการ'], ['emp', 'ลูกจ้าง']].map(([g, t]) => `<h4>${t}</h4><div class="list">${groups[g].map((u, i) => `<div class="item"><span>${i + 1}. ${esc(u.name)}</span><span><button class="b" data-mv="${g},${i},-1" aria-label="เลื่อนขึ้น">▲</button> <button class="b" data-mv="${g},${i},1" aria-label="เลื่อนลง">▼</button></span></div>`).join('')}</div>`).join('');
-      $$('[data-mv]', m).forEach(b => b.onclick = () => {
-        const [g, i, d] = b.dataset.mv.split(','), list = groups[g], j = +i + +d;
-        if (j < 0 || j >= list.length) return;
-        [list[+i], list[j]] = [list[j], list[+i]]; draw();
+      $('#sl', m).innerHTML = [['gov', 'ข้าราชการ'], ['emp', 'ลูกจ้าง']].map(([g, t]) => `<h4>${t}</h4><div class="list" data-g="${g}">${groups[g].map((u, i) => `<div class="item drag" data-id="${esc(u.id)}"><span><b class="no">${i + 1}.</b> ${esc(u.name)}</span><span class="grip">≡</span></div>`).join('')}</div>`).join('');
+      $$('.drag', m).forEach(row => row.onpointerdown = e => {
+        if (e.button) return;
+        e.preventDefault();
+        const list = row.parentElement, g = list.dataset.g, scroller = m;
+        row.classList.add('moving');
+        // ย้ายแถวอื่นรอบแถวที่จับอยู่ เพื่อให้การลากบนจอสัมผัสไม่หลุด
+        const move = ev => {
+          const box = scroller.getBoundingClientRect();
+          if (ev.clientY < box.top + 50) scroller.scrollTop -= 12; else if (ev.clientY > box.bottom - 50) scroller.scrollTop += 12;
+          const mid = el => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+          while (row.previousElementSibling && ev.clientY < mid(row.previousElementSibling)) list.insertBefore(row.previousElementSibling, row.nextElementSibling);
+          while (row.nextElementSibling && ev.clientY > mid(row.nextElementSibling)) list.insertBefore(row.nextElementSibling, row);
+          $$('.no', list).forEach((n, i) => n.textContent = i + 1 + '.');
+        };
+        const up = () => {
+          window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+          row.classList.remove('moving');
+          const ids = $$('.drag', list).map(x => x.dataset.id);
+          groups[g].sort((a, b) => ids.indexOf(String(a.id)) - ids.indexOf(String(b.id)));
+        };
+        window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
       });
     };
     draw();

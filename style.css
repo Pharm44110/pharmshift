@@ -1,24 +1,8 @@
-@font-face{font-family:'NotoThai';src:url(fonts/noto-thai-400.woff2);font-weight:400;font-display:swap;unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-@font-face{font-family:'NotoThai';src:url(fonts/noto-latin-400.woff2);font-weight:400;font-display:swap;unicode-range:U+0000-00FF,U+2013-2026}
-@font-face{font-family:'NotoThai';src:url(fonts/noto-thai-500.woff2);font-weight:500;font-display:swap;unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-@font-face{font-family:'NotoThai';src:url(fonts/noto-latin-500.woff2);font-weight:500;font-display:swap;unicode-range:U+0000-00FF,U+2013-2026}
-@font-face{font-family:'NotoThai';src:url(fonts/noto-thai-600.woff2);font-weight:600;font-display:swap;unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-@font-face{font-family:'NotoThai';src:url(fonts/noto-latin-600.woff2);font-weight:600;font-display:swap;unicode-range:U+0000-00FF,U+2013-2026}
-@font-face{font-family:'NotoThai';src:url(fonts/noto-thai-700.woff2);font-weight:700;font-display:swap;unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-@font-face{font-family:'NotoThai';src:url(fonts/noto-latin-700.woff2);font-weight:700;font-display:swap;unicode-range:U+0000-00FF,U+2013-2026}
-@font-face{font-family:'Prompt';src:url(fonts/prompt-thai-400.woff2);font-weight:400;font-display:swap;unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-@font-face{font-family:'Prompt';src:url(fonts/prompt-latin-400.woff2);font-weight:400;font-display:swap;unicode-range:U+0000-00FF,U+2013-2026}
-@font-face{font-family:'Prompt';src:url(fonts/prompt-thai-500.woff2);font-weight:500;font-display:swap;unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-@font-face{font-family:'Prompt';src:url(fonts/prompt-latin-500.woff2);font-weight:500;font-display:swap;unicode-range:U+0000-00FF,U+2013-2026}
-@font-face{font-family:'Prompt';src:url(fonts/prompt-thai-600.woff2);font-weight:600;font-display:swap;unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-@font-face{font-family:'Prompt';src:url(fonts/prompt-latin-600.woff2);font-weight:600;font-display:swap;unicode-range:U+0000-00FF,U+2013-2026}
-@font-face{font-family:'Prompt';src:url(fonts/prompt-thai-700.woff2);font-weight:700;font-display:swap;unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-@font-face{font-family:'Prompt';src:url(fonts/prompt-latin-700.woff2);font-weight:700;font-display:swap;unicode-range:U+0000-00FF,U+2013-2026}
 @font-face{font-family:'THSarabun';src:url(fonts/sarabun.woff);font-weight:400}
 @font-face{font-family:'THSarabun';src:url(fonts/sarabun-bold.ttf);font-weight:700}
 :root{--navy:#1f2a37;--lime:#a3e635;--lime-d:#4d7c0f;--lime-l:#ecfccb;--bg:#f6f8f1;--line:#e2e8d8;--muted:#64748b}
 *{box-sizing:border-box}
-body{margin:0;font:15px/1.55 'NotoThai',system-ui,sans-serif;background:var(--bg);color:var(--navy)}
+body{margin:0;font:15px/1.55 'Prompt',system-ui,sans-serif;background:var(--bg);color:var(--navy)}
 .top{background:var(--navy);display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;padding:10px 16px 6px;gap:0 12px}
 .brand{grid-row:1/3;align-self:center}.brand img{height:48px;display:block}
 .who{justify-self:end;color:#cbd5e1;font-size:13px;text-align:right}
@@ -94,7 +78,6 @@ table.t{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 #print{font-family:'THSarabun';color:#000;line-height:1.15}
-#print.render{display:block;position:absolute;left:-20000px;top:0;background:#fff;text-align:left}
 .page{break-after:page;padding:10mm 12mm;box-sizing:border-box;background:#fff}
 .page:last-child{break-after:auto}
 table.f{border-collapse:collapse;width:100%;table-layout:fixed}
@@ -145,7 +128,7 @@ table.f{border-collapse:collapse;width:100%;table-layout:fixed}
 .person .psign{margin:20mm 0 0 45%;text-align:center;line-height:1.45}
 @media(max-width:700px){.org{font-size:11px}main{padding:10px 8px 80px}.t .nm{max-width:110px;font-size:12px}}
 
-h1,h2,h3,.hello{font-family:'Prompt','NotoThai',sans-serif}
+h1,h2,h3,.hello{font-family:'Prompt',sans-serif}
 h2,h3,b,.b.p{font-weight:600}
 .hello{line-height:1.35;font-size:16px;font-weight:500}.hello span{font-size:18px;font-weight:600}
 .credit{text-align:center;color:var(--muted);font-size:11px;padding:10px 12px 24px}
@@ -158,7 +141,7 @@ main{padding-bottom:20px}
 .cal button.off{background:#eef0ea}.cal button.now{box-shadow:inset 0 0 0 2px var(--lime-d)}
 .cal button span{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;margin-top:3px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:99px;background:#38bdf8}
-.dot{background:#e0f2fe}.dot.c-d{background:#1f2a37}.dot.c-ch{background:#d9f99d}.dot.c-n{background:#fde68a}.dot.c-b{background:#fbcfe8}.dot.c-r{background:#c4b5fd}
+.dot{background:#e0f2fe}.dot.c-d{background:#1f2a37}.dot.c-ch{background:#a3e635}.dot.c-n{background:#facc15}.dot.c-b{background:#f472b6}.dot.c-r{background:#a78bfa}
 .dot.me{outline:2px solid #dc2626;outline-offset:1px}
 .legend{margin-top:10px;gap:14px;font-size:12px;justify-content:center}
 .item.pick{font:inherit;width:100%;cursor:pointer;color:var(--navy);text-align:left}
@@ -167,9 +150,7 @@ main{padding-bottom:20px}
 @media(max-width:700px){.brand img{height:36px}.who{font-size:12px}.top{padding:8px 10px}}
 
 .pick-view{width:auto;display:inline-block;margin:2px}
-/* ตอนสร้างไฟล์ PDF: ใช้เส้นแบบไม่ยุบรวม เพื่อไม่ให้เส้นซ้อนหนา */
-#print.render .pay table.f,#print.render .roster table.f{border-collapse:separate;border-spacing:0;border-top:.6pt solid #000}
-#print.render .pay .f thead tr:first-child>th:first-child,#print.render .roster .f thead tr:first-child>th:first-child,#print.render .pay .f tbody tr:not(.total)>td:first-child,#print.render .roster .f tbody tr>td:first-child{border-left-width:.6pt;border-left-style:solid;border-left-color:#000}
-#print.render .pay .f th,#print.render .pay .f td,#print.render .roster .f th,#print.render .roster .f td{border-width:0 .6pt .6pt 0}
-#print.render .pay .f tr.total td{border:0}
-#print.render .pay .f tr.total td.box{border:solid #000;border-width:0 .6pt .6pt .6pt}
+/* ลากจัดลำดับ */
+.drag{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;margin-right:44px;background:#fff}
+.drag .grip{color:var(--muted);font-size:18px}
+.drag.moving{background:var(--lime-l);box-shadow:0 4px 14px rgba(0,0,0,.18);cursor:grabbing}
