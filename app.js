@@ -14,7 +14,7 @@ const App = (() => {
   const ST = { pending: 'รอตอบรับ', accepted: 'สำเร็จ', rejected: 'ปฏิเสธ', cancelled: 'ยกเลิก' };
   const PST = { draft: 'ฉบับร่าง', pending: 'รออนุมัติ', approved: 'อนุมัติแล้ว' };
 
-  let S = null, page = 'home', ui = { month: '', type: 'normal', view: 'current', mode: 'compact', history: 'mine', tab: 'users', draft: null, dirty: false };
+  let S = null, page = 'home', ui = { month: '', type: 'normal', view: 'current', mode: 'full', history: 'mine', tab: 'users', draft: null, dirty: false };
   // มือถือ: จำการล็อกอินไว้  คอมพิวเตอร์: ออกจากระบบเมื่อปิดแท็บ
   const MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const box = () => MOBILE ? localStorage : sessionStorage;
@@ -163,7 +163,12 @@ const App = (() => {
     });
   }
   const seg = (name, opts) => `<span class="seg">${opts.map(([k, v]) => `<button data-seg="${name}" data-v="${k}" class="${ui[name] === k ? 'on' : ''}">${v}</button>`).join('')}</span>`;
+  const pick = (name, opts) => `<select class="pick-view" data-sel="${name}">${opts.map(([k, v]) => `<option value="${k}" ${ui[name] === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
   function bindSeg(el) {
+    $$('[data-sel]', el).forEach(b => b.onchange = () => {
+      if (ui.dirty && !confirm('ยังไม่ได้บันทึก เปลี่ยนหรือไม่')) return render();
+      ui.dirty = false; ui.draft = null; ui[b.dataset.sel] = b.value; render();
+    });
     $$('[data-seg]', el).forEach(b => b.onclick = () => {
       if (ui.dirty && !confirm('ยังไม่ได้บันทึก เปลี่ยนหรือไม่')) return;
       ui.dirty = false; ui.draft = null; ui[b.dataset.seg] = b.dataset.v; render();
@@ -240,7 +245,7 @@ const App = (() => {
     const days = monthDays(ui.type, ui.month, shifts);
     const ghost = ghostFor(ui.type, ui.month, days);
     el.innerHTML = `<div class="row between"><h2>ตารางเวร</h2>${monthPicker()}</div>
-      <div class="row" style="margin-bottom:10px">${seg('mode', [['compact', 'แบบย่อ'], ['full', 'แบบเต็ม']])}${seg('type', [['normal', 'เวรปกติ'], ['rider', 'ไรเดอร์']])}${seg('view', [['current', 'ปัจจุบัน'], ['original', 'ตั้งต้น']])}
+      <div class="row" style="margin-bottom:10px">${pick('mode', [['full', 'แบบเต็ม'], ['compact', 'แบบย่อ']])}${pick('type', [['normal', 'เวรปกติ'], ['rider', 'ไรเดอร์']])}${pick('view', [['current', 'ปัจจุบัน'], ['original', 'ตั้งต้น']])}
       <span class="badge ${p.status}">${PST[p.status]}</span></div>
       <div id="sbody"></div>`;
     bindMonth(el); bindSeg(el);
@@ -252,11 +257,11 @@ const App = (() => {
       return bindChips(body, all, readonly);
     }
     const codes = [...new Set(inMonth.slice().sort((a, b) => slot(a).start.localeCompare(slot(b).start) || a.code.localeCompare(b.code)).map(s => s.code))];
-    const dotClass = c => c === 'บ1' ? 'b1' : c === 'บ2' ? 'b2' : chipClass(c).replace('chip ', '');
+    const dotClass = c => chipClass(c).replace('chip ', '');
     const dot = s => `<i class="dot ${dotClass(s.code)}${s.uid === S.me.id ? ' me' : ''}"></i>`;
     body.innerHTML = `<div class="card"><div class="cal">${DOW.map(d => `<b>${d}</b>`).join('')}${'<div></div>'.repeat(dow(ui.month + '-01'))}${Scheduler.dates(ui.month + '-01', lastDay(ui.month)).map(d =>
       `<button data-day="${d}" class="${isOff(d) ? 'off' : ''} ${d === S.today ? 'now' : ''}"><small>${+d.slice(8)}</small><span>${inMonth.filter(s => s.date === d).sort(byTime).map(dot).join('')}</span></button>`).join('')}</div>
-      <div class="row legend">${codes.map(c => `<span><i class="dot ${dotClass(c)}"></i> ${esc(c)}</span>`).join('')}<span><i class="dot me"></i> วงแดง = เวรของฉัน</span></div></div>
+      <div class="row legend">${[...new Set(codes.map(dotClass))].map(k => `<span><i class="dot ${k}"></i> ${esc(codes.filter(c => dotClass(c) === k).join(', '))}</span>`).join('')}<span><i class="dot me"></i> วงแดง = เวรของฉัน</span></div></div>
       <p class="muted">แตะวันที่เพื่อดูว่ามีเวรอะไร ใครบ้าง</p>`;
     $$('[data-day]', body).forEach(b => b.onclick = () => {
       const list = inMonth.filter(s => s.date === b.dataset.day).sort(byTime);
@@ -584,6 +589,7 @@ const App = (() => {
     const unlocked = S.periods.some(p => p.key.endsWith(ui.month) && p.unlocked);
     const block = (set, title) => `<div class="card"><h3>${title}</h3><div class="row"><button class="b p" data-p="summary" data-s="${set}">1. ใบสรุปตารางเวรส่งการเงิน (4 ชุด)</button><button class="b p" data-p="pay" data-s="${set}">2. ใบเบิกเงิน OT (F14)</button><button class="b p" data-p="person" data-s="${set}">3. ใบสรุปรายบุคคล</button></div></div>`;
     el.innerHTML = `<div class="row between"><h2>เอกสารเบิกเงิน OT</h2>${monthPicker()}</div>
+      <div class="card"><button class="b" id="senior">ตั้งลำดับตามอายุงาน (ใช้ในใบเบิกเงิน OT)</button></div>
       <div class="card">${S.today > lastDay(ui.month) ? (unlocked ? '⚠️ มีตารางที่ยังปลดล็อกอยู่' : '🔒 เดือนนี้ปิดแล้ว ใช้ตารางปัจจุบัน ณ สิ้นเดือน') : '⚠️ เดือนนี้ยังไม่สิ้นสุด ตัวเลขอาจเปลี่ยนได้'}
       <br>เวรที่อนุมัติแล้ว ${list.length} เวร • เวรค่าแรงพิเศษ ${special.length} เวร</div>
       ${block(1, special.length ? 'ชุดที่ 1 — ค่าแรงปกติ (1 เท่า)' : 'เอกสารประจำเดือน')}${special.length ? block(2, 'ชุดที่ 2 — ส่วนค่าแรงที่เพิ่ม') : ''}
@@ -591,6 +597,28 @@ const App = (() => {
       <div class="card"><h3>วันค่าแรงพิเศษ (ปีใหม่ สงกรานต์)</h3><p class="muted">รหัสเวร * = ทุกเวรในวันนั้น</p><div id="m"></div></div>`;
     bindMonth(el); multiplierEditor($('#m', el));
     $$('[data-p]', el).forEach(b => b.onclick = () => Print[b.dataset.p](ui.month, +b.dataset.s));
+    $('#senior', el).onclick = seniorityDialog;
+  }
+
+  /** ลำดับอายุงาน ใช้เรียงชื่อในใบเบิกเงิน OT (F14) แยกกลุ่มข้าราชการ/ลูกจ้าง */
+  function seniorityList() {
+    const saved = S.config.seniority || [], pos = u => { const i = saved.indexOf(u.id); return i < 0 ? 1e6 + (Number(u.order) || 0) : i; };
+    return S.users.filter(u => u.active && u.canShift).sort((a, b) => pos(a) - pos(b));
+  }
+  function seniorityDialog() {
+    const groups = { gov: [], emp: [] };
+    seniorityList().forEach(u => (groups[u.otGroup] || groups.emp).push(u));
+    const m = modal('<h3>ลำดับตามอายุงาน</h3><p class="muted">บนสุด = อายุงานมากที่สุด ใช้เรียงชื่อในใบเบิกเงิน OT เท่านั้น</p><div id="sl"></div><button class="b p big" id="ss">บันทึกลำดับ</button>');
+    const draw = () => {
+      $('#sl', m).innerHTML = [['gov', 'ข้าราชการ'], ['emp', 'ลูกจ้าง']].map(([g, t]) => `<h4>${t}</h4><div class="list">${groups[g].map((u, i) => `<div class="item"><span>${i + 1}. ${esc(u.name)}</span><span><button class="b" data-mv="${g},${i},-1" aria-label="เลื่อนขึ้น">▲</button> <button class="b" data-mv="${g},${i},1" aria-label="เลื่อนลง">▼</button></span></div>`).join('')}</div>`).join('');
+      $$('[data-mv]', m).forEach(b => b.onclick = () => {
+        const [g, i, d] = b.dataset.mv.split(','), list = groups[g], j = +i + +d;
+        if (j < 0 || j >= list.length) return;
+        [list[+i], list[j]] = [list[j], list[+i]]; draw();
+      });
+    };
+    draw();
+    $('#ss', m).onclick = () => act('saveConfig', { key: 'seniority', value: groups.gov.concat(groups.emp).map(u => u.id) }, 'บันทึกลำดับแล้ว');
   }
 
   /* ---------- บัญชีของฉัน ---------- */
@@ -612,7 +640,7 @@ const App = (() => {
     $('#cp').onclick = () => { const d = formData($('#pw')); if (d.password !== d.confirm) return toast('รหัสใหม่ไม่ตรงกัน', true); act('changePassword', d, 'เปลี่ยนรหัสผ่านแล้ว'); };
     if ($('#bind')) $('#bind').onclick = () => idToken ? act('bindLine', { idToken }, 'ผูกบัญชีแล้ว') : lineLogin();
     if ($('#unbind')) $('#unbind').onclick = () => { if (confirm('ยกเลิกการผูก LINE')) act('unbindLine', {}, 'ยกเลิกแล้ว'); };
-    $('#out').onclick = async () => { try { await api('logout'); } catch (e) {} token = null; store.set('token', null); store.set('linelogin', null); idToken = null; Object.assign(ui, { mode: 'compact', history: 'mine', day: '', draft: null, dirty: false }); page = 'home'; loginPage(); };
+    $('#out').onclick = async () => { try { await api('logout'); } catch (e) {} token = null; store.set('token', null); store.set('linelogin', null); idToken = null; Object.assign(ui, { mode: 'full', history: 'mine', day: '', draft: null, dirty: false }); page = 'home'; loginPage(); };
   }
 
   /* ---------- ตั้งค่า ---------- */
@@ -711,10 +739,15 @@ const App = (() => {
           <div class="row"><button class="b p" id="sk">บันทึก</button><button class="b" data-test="line">ทดสอบส่งหาฉัน</button><button class="b" data-test="moph">ทดสอบส่งเข้ากลุ่ม</button></div></div>
           ${base ? `<div class="card"><h3>ลิงก์สำหรับริชเมนู</h3>${[['ดูตารางเวร', 'schedule'], ['ซื้อ ขาย แลกเวร', 'trade'], ['เช็กอินเข้าเวร', 'checkin']].map(([t, p]) => `<p><b>${t}</b><br><code style="word-break:break-all">${esc(base)}?p=${p}</code></p>`).join('')}</div>` : ''}`;
         $('#sk').onclick = () => act('saveSecrets', formData($('#k')), 'บันทึกแล้ว');
-        $$('[data-test]').forEach(b => b.onclick = () => act('testNotify', { what: b.dataset.test }, 'ส่งแล้ว ตรวจใน LINE'));
+        $$('[data-test]').forEach(b => b.onclick = async () => {
+          try {
+            const r = await api('testNotify', { what: b.dataset.test });
+            modal(`<h3>ผลการทดสอบส่ง LINE</h3><p style="white-space:pre-wrap;word-break:break-all;user-select:text">${esc(typeof r === 'string' ? r : 'ส่งแล้ว ตรวจใน LINE')}</p>`);
+          } catch (e) { modal(`<h3>ส่งไม่สำเร็จ</h3><p style="white-space:pre-wrap;word-break:break-all;user-select:text">${esc(e.message)}</p>`); }
+        });
       }
     })[ui.tab in { users: 1, slots: 1, rates: 1, signers: 1, notify: 1, checkin: 1, line: 1 } ? ui.tab : 'users']();
   }
 
-  return { start, get S() { return S; }, ui, util: { dmy, esc, thMonth, thDate, thShort, slot, mult, rate, money, user, period, isOff, addMonth, lastDay, byTime, baselineShifts, modal, closeModal, toast, DOW, MONTHS } };
+  return { start, get S() { return S; }, ui, util: { seniorityList, dmy, esc, thMonth, thDate, thShort, slot, mult, rate, money, user, period, isOff, addMonth, lastDay, byTime, baselineShifts, modal, closeModal, toast, DOW, MONTHS } };
 })();

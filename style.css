@@ -90,10 +90,12 @@ table.t{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
 @media print{
   body{background:#fff;margin:0}
   .top,nav,main,.credit,#modal,#toast,#busy{display:none!important}
-  #print{display:block;font-family:'THSarabun';color:#000;line-height:1.15}
+  #print{display:block}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
-.page{break-after:page;padding:10mm 12mm}
+#print{font-family:'THSarabun';color:#000;line-height:1.15}
+#print.render{display:block;position:absolute;left:-20000px;top:0;background:#fff;text-align:left}
+.page{break-after:page;padding:10mm 12mm;box-sizing:border-box;background:#fff}
 .page:last-child{break-after:auto}
 table.f{border-collapse:collapse;width:100%;table-layout:fixed}
 .f th,.f td{border:.5pt solid #000;text-align:center;overflow:hidden;padding:0 .5mm;white-space:nowrap;line-height:1.25}
@@ -118,10 +120,12 @@ table.f{border-collapse:collapse;width:100%;table-layout:fixed}
 .pay{padding:9mm 8mm}
 .pay .title{font-size:11.5pt}
 .pay .f{font-size:11pt}
-.pay .f th{font-size:10pt;vertical-align:top}
-.pay .f tbody tr.p{height:11.8mm}
-.pay .f td.t{padding:0;font-size:7.5pt}
-.vt{writing-mode:vertical-rl;transform:rotate(180deg);display:inline-block;line-height:1;white-space:nowrap;text-align:left}
+.pay .f th{font-size:10pt;vertical-align:middle;padding:1mm .4mm .6mm;line-height:1.25}
+.pay .f th.sm{font-size:9pt}
+.pay .f tbody tr.p{height:13.4mm}
+.pay .f td.t{padding:0;font-size:6.8pt}
+.vtbox{position:relative;height:13mm}
+.vt{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-90deg);line-height:1;white-space:nowrap;text-align:center}
 .vt i{display:block;font-style:normal}
 .f tr.total td{border:0;font-size:11pt;padding-top:.5mm}
 .f tr.total td.box{border:.5pt solid #000}
@@ -139,7 +143,6 @@ table.f{border-collapse:collapse;width:100%;table-layout:fixed}
 .person .sum{display:grid;grid-template-columns:32mm 28mm 18mm 30mm 24mm 1fr;margin:2mm 0 0 10mm;row-gap:1.5mm;white-space:nowrap}
 .person .sum .money{grid-column:3/-1}
 .person .psign{margin:20mm 0 0 45%;text-align:center;line-height:1.45}
-.person .pageno{position:absolute;right:14mm;bottom:10mm;font-size:10pt}
 @media(max-width:700px){.org{font-size:11px}main{padding:10px 8px 80px}.t .nm{max-width:110px;font-size:12px}}
 
 h1,h2,h3,.hello{font-family:'Prompt','NotoThai',sans-serif}
@@ -155,11 +158,18 @@ main{padding-bottom:20px}
 .cal button.off{background:#eef0ea}.cal button.now{box-shadow:inset 0 0 0 2px var(--lime-d)}
 .cal button span{display:flex;flex-wrap:wrap;justify-content:center;gap:3px;margin-top:3px}
 .dot{display:inline-block;width:9px;height:9px;border-radius:99px;background:#38bdf8}
-.dot.c-d{background:#1f2a37}.dot.c-ch{background:#65a30d}.dot.c-n{background:#eab308}.dot.c-b{background:#ec4899}.dot.c-r{background:#8b5cf6}
-.dot.b1{background:#f97316}.dot.b2{background:#14b8a6}
+.dot{background:#e0f2fe}.dot.c-d{background:#1f2a37}.dot.c-ch{background:#d9f99d}.dot.c-n{background:#fde68a}.dot.c-b{background:#fbcfe8}.dot.c-r{background:#c4b5fd}
 .dot.me{outline:2px solid #dc2626;outline-offset:1px}
 .legend{margin-top:10px;gap:14px;font-size:12px;justify-content:center}
 .item.pick{font:inherit;width:100%;cursor:pointer;color:var(--navy);text-align:left}
 /* มือถือ: ช่องกรอกต้อง 16px ขึ้นไป หน้าจอจึงไม่ซูมเอง (ยังใช้สองนิ้วซูมได้) */
 @media(max-width:1024px),(pointer:coarse){input,select,textarea,label.f>input,label.f>select,label.f>textarea{font-size:16px!important}}
 @media(max-width:700px){.brand img{height:36px}.who{font-size:12px}.top{padding:8px 10px}}
+
+.pick-view{width:auto;display:inline-block;margin:2px}
+/* ตอนสร้างไฟล์ PDF: ใช้เส้นแบบไม่ยุบรวม เพื่อไม่ให้เส้นซ้อนหนา */
+#print.render .pay table.f,#print.render .roster table.f{border-collapse:separate;border-spacing:0;border-top:.6pt solid #000}
+#print.render .pay .f thead tr:first-child>th:first-child,#print.render .roster .f thead tr:first-child>th:first-child,#print.render .pay .f tbody tr:not(.total)>td:first-child,#print.render .roster .f tbody tr>td:first-child{border-left-width:.6pt;border-left-style:solid;border-left-color:#000}
+#print.render .pay .f th,#print.render .pay .f td,#print.render .roster .f th,#print.render .roster .f td{border-width:0 .6pt .6pt 0}
+#print.render .pay .f tr.total td{border:0}
+#print.render .pay .f tr.total td.box{border:solid #000;border-width:0 .6pt .6pt .6pt}

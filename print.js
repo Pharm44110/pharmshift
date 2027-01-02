@@ -25,6 +25,32 @@ const Print = (() => {
     return (baht ? read(baht) : 'ศูนย์') + 'บาท' + (st ? read(st) + 'สตางค์' : 'ถ้วน');
   }
 
+  const loadScript = src => new Promise((ok, no) => {
+    if (document.querySelector(`script[src="${src}"]`)) return ok();
+    const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); no(new Error('โหลดตัวสร้าง PDF ไม่ได้ (' + src + ')')); }; document.head.appendChild(s);
+  });
+
+  /** สร้างไฟล์ PDF เอง จึงไม่มีหัว/ท้ายกระดาษของเบราว์เซอร์ */
+  async function savePdf(size, name) {
+    const box = document.getElementById('print');
+    const [w, h] = size === 'A4 landscape' ? [297, 210] : size === 'A4 portrait' ? [210, 297] : size.split(' ').map(parseFloat);
+    const busy = document.getElementById('busy'); busy.hidden = false;
+    try {
+      await loadScript('lib/html2canvas-pro.min.js'); await loadScript('lib/jspdf.umd.min.js');
+      box.classList.add('render'); box.style.width = w + 'mm';
+      const pages = [...box.querySelectorAll('.page')];
+      const pdf = new window.jspdf.jsPDF({ unit: 'mm', format: [w, h], orientation: w > h ? 'l' : 'p', compress: true });
+      for (let i = 0; i < pages.length; i++) {
+        const canvas = await window.html2canvas(pages[i], { scale: 2.2, backgroundColor: '#ffffff', logging: false, windowWidth: 1600 });
+        const ch = canvas.height * w / canvas.width, fit = Math.min(1, h / ch);
+        if (i) pdf.addPage([w, h], w > h ? 'l' : 'p');
+        pdf.addImage(canvas.toDataURL('image/jpeg', .92), 'JPEG', (w - w * fit) / 2, 0, w * fit, ch * fit, undefined, 'FAST');
+      }
+      pdf.save(name + '.pdf');
+    } catch (e) { U().toast('สร้าง PDF ไม่สำเร็จ: ' + e.message, true); }
+    finally { box.classList.remove('render'); box.style.width = ''; busy.hidden = true; }
+  }
+
   async function run(html, size, name) {
     if (window.liff && liff.isInClient && liff.isInClient()) {
       U().toast('การพิมพ์ต้องเปิดในเบราว์เซอร์ กำลังเปิดให้...');
@@ -38,7 +64,9 @@ const Print = (() => {
     await Promise.all([...document.querySelectorAll('#print img')].map(i => i.decode().catch(() => {})));
     document.title = name; // ใช้เป็นชื่อไฟล์ PDF
     window.addEventListener('afterprint', () => { document.title = 'PharmShift'; }, { once: true });
-    window.print();
+    const m = U().modal(`<h3>${esc(name)}</h3><button class="b p big" id="pdf">ดาวน์โหลด PDF</button><p class="muted">ไฟล์ไม่มีวันเวลา เลขหน้า และลิงก์ ตอนสั่งพิมพ์จากไฟล์ให้เลือกขนาดกระดาษตามแบบฟอร์ม</p><button class="b big" id="prn">พิมพ์จากเบราว์เซอร์</button>`);
+    m.querySelector('#pdf').onclick = () => savePdf(size, name);
+    m.querySelector('#prn').onclick = () => window.print();
   }
 
   /* ลายเซ็นอิเล็กทรอนิกส์: ใส่เมื่อชื่อผู้ลงนามตรงกับผู้อนุมัติ */
@@ -65,6 +93,11 @@ const Print = (() => {
       ${signs(signers, approver)}</div>`;
   }
   const ordered = ids => [...new Set(ids)].map(U().user).sort((a, b) => ['pharm', 'tech', 'staff'].indexOf(a.group) - ['pharm', 'tech', 'staff'].indexOf(b.group) || a.order - b.order);
+  /** เรียงตามอายุงาน (สำหรับใบเบิกเงิน OT) */
+  const bySeniority = ids => {
+    const rank = U().seniorityList().map(u => u.id), at = u => { const i = rank.indexOf(u.id); return i < 0 ? 1e6 : i; };
+    return ordered(ids).sort((a, b) => at(a) - at(b));
+  };
   const titleOf = (type, ym) => `ตารางเวร${type === 'rider' ? 'ไรเดอร์ (ส่งยาที่บ้าน) ' : ''}ปฏิบัติงานนอกเวลาราชการประจำเดือน ${U().thMonth(ym)}`;
 
   function scheduleDialog(type, ym) {
@@ -104,8 +137,7 @@ const Print = (() => {
     ['normal', 'rider'].forEach(type => ['gov', 'emp'].forEach(g => {
       const shifts = all.filter(s => s.type === type && U().user(s.uid).otGroup === g);
       if (!shifts.length) return;
-      const ds = shifts.map(s => s.date).sort();
-      const days = set === 2 ? Scheduler.dates(ds[0], ds[ds.length - 1]) : Scheduler.dates(ym + '-01', U().lastDay(ym));
+      const days = Scheduler.dates(ym + '-01', U().lastDay(ym));
       html += roster({ title: titleOf(type, ym) + note(set), sub: 'ของส่วนราชการ ' + HOSP, days, shifts, people: ordered(shifts.map(s => s.uid)), signers: S().config.signers[type === 'rider' ? 'sumR' : 'sumN'], approver: approverOf(ym, type) });
     }));
     if (!html) return U().toast('ไม่มีเวรที่อนุมัติแล้วในเดือนนี้', true);
@@ -133,7 +165,7 @@ const Print = (() => {
       const shifts = all.filter(s => U().user(s.uid).otGroup === g);
       let ids = shifts.map(s => s.uid);
       if (set === 1) ids = ids.concat(U().baselineShifts('normal', ym).concat(U().baselineShifts('rider', ym)).filter(s => s.date.slice(0, 7) === ym && U().user(s.uid).otGroup === g).map(s => s.uid));
-      const people = ordered(ids);
+      const people = bySeniority(ids);
       if (!people.length) return;
       let total = 0, no = 0;
       const rows = people.map(u => {
@@ -143,16 +175,16 @@ const Print = (() => {
         const r = S().config.rates[u.payClass] || {};
         const cell = d => {
           const list = mine.filter(s => s.date === d);
-          return list.length ? `<div class="vt" style="${list.length > 2 ? 'font-size:6pt' : ''}">${list.map(s => `<i>${hhmm(U().slot(s).start)}-${hhmm(U().slot(s).end)}</i>`).join('')}</div>` : '';
+          return list.length ? `<div class="vtbox"><div class="vt" style="${list.length > 2 ? 'font-size:6pt' : ''}">${list.map(s => `<i>${hhmm(U().slot(s).start)}-${hhmm(U().slot(s).end)}</i>`).join('')}</div></div>` : '';
         };
         return `<tr class="p"><td>${++no}</td><td class="l">${esc(u.name)}</td><td>${u.salary ? baht(u.salary) : ''}</td><td>${r.full || ''}</td>
           ${days.map(d => `<td class="t ${U().isOff(d) ? 'off' : ''}">${cell(d)}</td>`).join('')}
           <td>${mine.length - off || ''}</td><td>${off || ''}</td><td>${mine.reduce((a, s) => a + U().slot(s).hours, 0) || ''}</td><td>${sum ? baht(sum) : '-'}</td><td></td><td>${sum ? '' : '-'}</td><td></td></tr>`;
       });
       const head = `<div class="title">หลักฐานการจ่ายเงินตอบแทนนอกเวลาราชการ${note(set)}<br>ชื่อ ส่วนราชการ โรงพยาบาลพยัคฆภูมิพิสัย ประจำเดือน ${U().MONTHS[+ym.slice(5) - 1]} พ.ศ. ${+ym.slice(0, 4) + 543}<br>เบิกตามฎีกาที่..........................................ลงวันที่...........เดือน.....................................พ.ศ................</div>`;
-      const thead = `${cols([7, 48, 17, 15].concat(days.map(() => 167 / n), [11, 11, 11, 16, 13, 19, 16]))}
-        <thead><tr><th rowspan="2">ที่</th><th rowspan="2">ชื่อ-สกุล</th><th rowspan="2">อัตรา<br>เงินเดือน</th><th rowspan="2">อัตรา<br>เงิน<br>ตอบแทน</th><th colspan="${n}">วันที่และเวลา(น.)ที่ปฏิบัติงานนอกเวลา</th><th colspan="3">รวมเวลาปฏิบัติงาน</th><th rowspan="2">จำนวน<br>เงิน</th><th rowspan="2">ว/ด/ป</th><th rowspan="2">ลายมือชื่อ<br>ผู้รับเงิน</th><th rowspan="2">หมายเหตุ</th></tr>
-        <tr>${days.map(d => `<th class="${U().isOff(d) ? 'off' : ''}">${+d.slice(8)}</th>`).join('')}<th style="font-size:9pt">วันปกติ</th><th style="font-size:9pt">วันหยุด</th><th style="font-size:9pt">ชั่วโมง</th></tr></thead>`;
+      const thead = `${cols([7, 53, 16, 18].concat(days.map(() => 167 / n), [11, 11, 11, 16, 13, 19, 16]))}
+        <thead><tr><th rowspan="2">ที่</th><th rowspan="2">ชื่อ-สกุล</th><th rowspan="2">อัตรา<br>เงินเดือน</th><th rowspan="2">อัตรา<br>ค่า<br>ตอบแทน</th><th colspan="${n}">วันที่และเวลา(น.)ที่ปฏิบัติงานนอกเวลา</th><th colspan="3">รวมเวลาปฏิบัติงาน</th><th rowspan="2">จำนวน<br>เงิน</th><th rowspan="2">ว/ด/ป</th><th rowspan="2">ลายมือชื่อ<br>ผู้รับเงิน</th><th rowspan="2">หมายเหตุ</th></tr>
+        <tr>${days.map(d => `<th class="${U().isOff(d) ? 'off' : ''}">${+d.slice(8)}</th>`).join('')}<th class="sm">วัน<br>ปกติ</th><th class="sm">วัน<br>หยุด</th><th class="sm">ชั่ว<br>โมง</th></tr></thead>`;
       const foot = `<tr class="total"><td></td><td class="l" colspan="${n + 3}">รวมจ่ายเงินทั้งสิ้น (ตัวอักษร) (${bahtText(total)})</td><td class="box" colspan="3">รวมเป็นเงิน</td><td class="box">${baht(total)}</td><td class="box" colspan="3">บาท</td></tr>`;
       const sign = s => `<div><div class="sigline">${sigOf(s, approverOf(ym, 'normal'))}</div>ลงชื่อ ............................................${esc(s.title)}<div class="pname">(${esc(s.name)})<br>${esc(s.position)}</div></div>`;
       const pages = paginate(rows);
@@ -175,14 +207,13 @@ const Print = (() => {
         const last = p === pages - 1;
         return `<div class="page person"><div class="title">รายละเอียดแบบบันทึกการขอเบิกจ่ายเงินค่าปฏิบัติงานนอกเวลาราชการ</div>
         <div class="law">ตามระเบียบกระทรวงสาธารณสุขว่าด้วยการจ่ายเงินค่าปฏิบัตงานนอกเวลาราชการ&nbsp; พ.ศ. 2566</div>
-        <div class="owner">ของ ${esc(u.name)} ตำแหน่ง ${esc(u.position)} อัตราเงินเดือน ${u.salary ? U().money(u.salary) : '……………'} บาท${note(set)}</div>
+        <div class="owner">ของ ${esc(u.name)} ตำแหน่ง ${esc(u.position)} อัตราเงินเดือน ${u.salary ? U().money(u.salary) : '……………'} บาท</div>
         <table class="f">${cols([11, 36, 56, 35, 47])}
         <thead><tr><th>ที่</th><th>วัน-เดือน-ปี</th><th>เวลา</th><th>เบิกเวรละ</th><th>หมายเหตุ</th></tr></thead>
-        <tbody>${mine.slice(p * PER, (p + 1) * PER).map((s, i) => `<tr><td>${p * PER + i + 1}</td><td>${U().thShort(s.date)}</td><td>${hhmm(U().slot(s).start)}-${hhmm(U().slot(s).end)}น.</td><td>${baht(s.amount)}</td><td>${esc(s.code)}${s.factor !== 1 ? ` (ส่วนเพิ่ม ${s.factor} เท่า)` : ''}</td></tr>`).join('')}</tbody></table>
+        <tbody>${mine.slice(p * PER, (p + 1) * PER).map((s, i) => `<tr><td>${p * PER + i + 1}</td><td>${U().thShort(s.date)}</td><td>${hhmm(U().slot(s).start)}-${hhmm(U().slot(s).end)}น.</td><td>${baht(s.amount)}</td><td>${esc(s.code)}</td></tr>`).join('')}</tbody></table>
         ${last ? `<div class="sum"><span>รวม</span><span>${mine.length}</span><span>เวร</span><span>คิดเป็น</span><span>${mine.reduce((a, s) => a + U().slot(s).hours, 0)}</span><span>ชั่วโมง</span>
           <span>รวมเป็นเงิน</span><span>${U().money(total)}&nbsp; บาท</span><span class="money">( ${bahtText(total)} )</span></div>
-        <div class="psign">${S().config.signers.person.map(s => `<div class="sigline">${sigOf(s, approverOf(ym, 'normal'))}</div>(${esc(s.name)})<br>${esc(s.position)}${s.title ? '<br>' + esc(s.title) : ''}`).join('')}</div>` : ''}
-        <div class="pageno">หน้า ${p + 1} จาก ${pages}</div></div>`;
+        <div class="psign">${S().config.signers.person.map(s => `<div class="sigline">${sigOf(s, approverOf(ym, 'normal'))}</div>(${esc(s.name)})<br>${esc(s.position)}${s.title ? '<br>' + esc(s.title) : ''}`).join('')}</div>` : ''}</div>`;
       }).join('');
     }).join('');
     if (!html) return U().toast('ไม่มีเวรที่อนุมัติแล้วในเดือนนี้', true);
